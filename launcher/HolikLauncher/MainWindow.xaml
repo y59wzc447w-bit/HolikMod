@@ -32,10 +32,9 @@
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="HOLIK" FontSize="19" FontWeight="Black"
-                               CharacterSpacing="180" />
+                    <TextBlock Text="HOLIK" FontSize="19" FontWeight="Black" />
                     <TextBlock Text="LAUNCHER" FontSize="10" Foreground="{StaticResource MutedBrush}"
-                               FontWeight="SemiBold" CharacterSpacing="250" />
+                               FontWeight="SemiBold" />
                 </StackPanel>
             </StackPanel>
 
@@ -45,7 +44,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
                         <TextBlock Text="АККАУНТ" FontSize="9" Foreground="{StaticResource MutedBrush}"
-                                   FontWeight="Bold" CharacterSpacing="120" />
+                                   FontWeight="Bold" />
                         <TextBlock x:Name="AccountText" Text="Не выполнен вход"
                                    FontSize="12" FontWeight="SemiBold" Margin="0,3,0,0" />
                     </StackPanel>
@@ -78,7 +77,7 @@
                         <Border Background="#28203D" CornerRadius="8" Padding="10,5"
                                 HorizontalAlignment="Left">
                             <TextBlock Text="CLIENT MODPACK" FontSize="10" FontWeight="Bold"
-                                       Foreground="#C4B5FD" CharacterSpacing="130" />
+                                       Foreground="#C4B5FD" />
                         </Border>
                         <TextBlock Text="Время играть." FontSize="38" FontWeight="Bold"
                                    Margin="0,20,0,4" />
@@ -88,10 +87,9 @@
 
                     <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,5,0,5">
                         <TextBlock Text="HOLIKMOD" FontSize="54" FontWeight="Black"
-                                   Foreground="#F4F5F7" CharacterSpacing="80" />
+                                   Foreground="#F4F5F7" />
                         <TextBlock Text="PVP HUD  •  EVENT TRACKER  •  TNT RADAR"
-                                   FontSize="10" Foreground="#A78BFA" FontWeight="Bold"
-                                   CharacterSpacing="100" Margin="2,6,0,0" />
+                                   FontSize="10" Foreground="#A78BFA" FontWeight="Bold" Margin="2,6,0,0" />
                         <TextBlock Text="Автоматическая установка Minecraft 1.21.11, Fabric, Fabric API и Graphene."
                                    FontSize="13" Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" MaxWidth="520" Margin="2,20,0,0" />
@@ -106,7 +104,7 @@
                             <StackPanel>
                                 <TextBlock Text="ОБЪЁМ ПАМЯТИ" FontSize="9"
                                            Foreground="{StaticResource MutedBrush}"
-                                           FontWeight="Bold" CharacterSpacing="120" />
+                                           FontWeight="Bold" />
                                 <ComboBox x:Name="RamComboBox" SelectedIndex="1"
                                           Width="145" HorizontalAlignment="Left"
                                           Margin="0,7,0,0" Padding="8,6"
@@ -122,8 +120,7 @@
                             <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
                                 <TextBlock Text="MINECRAFT JAVA" FontSize="9"
                                            Foreground="{StaticResource MutedBrush}"
-                                           FontWeight="Bold" HorizontalAlignment="Right"
-                                           CharacterSpacing="100" />
+                                           FontWeight="Bold" HorizontalAlignment="Right" />
                                 <TextBlock Text="1.21.11  /  FABRIC" FontSize="13"
                                            FontWeight="Bold" Margin="0,5,0,0"
                                            HorizontalAlignment="Right" />
@@ -147,8 +144,7 @@
                         Padding="20">
                     <StackPanel>
                         <TextBlock Text="СБОРКА" FontSize="10" FontWeight="Bold"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   CharacterSpacing="150" />
+                                   Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Text="HolikMod" FontSize="23" FontWeight="Bold"
                                    Margin="0,12,0,2" />
                         <TextBlock Text="Последняя версия с GitHub"
@@ -158,7 +154,7 @@
                             <StackPanel>
                                 <TextBlock Text="В КОМПЛЕКТЕ" FontSize="9"
                                            Foreground="{StaticResource MutedBrush}"
-                                           FontWeight="Bold" CharacterSpacing="100" />
+                                           FontWeight="Bold" />
                                 <TextBlock Text="✓  HolikMod" Margin="0,10,0,0" />
                                 <TextBlock Text="✓  Fabric API" Margin="0,6,0,0" />
                                 <TextBlock Text="✓  Graphene Browser" Margin="0,6,0,0" />
@@ -173,8 +169,7 @@
                         Padding="20" Margin="0,16,0,0">
                     <StackPanel>
                         <TextBlock Text="СТАТУС" FontSize="10" FontWeight="Bold"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   CharacterSpacing="150" />
+                                   Foreground="{StaticResource MutedBrush}" />
                         <TextBlock x:Name="StatusText" Text="Готов к настройке"
                                    FontSize="14" FontWeight="SemiBold"
                                    TextWrapping="Wrap" Margin="0,12,0,4" />
@@ -196,7 +191,7 @@
             <Grid>
                 <TextBlock Text="HOLIKLAUNCHER  •  WINDOWS X64"
                            Foreground="{StaticResource MutedBrush}" FontSize="9"
-                           FontWeight="SemiBold" CharacterSpacing="100"
+                           FontWeight="SemiBold"
                            VerticalAlignment="Center" />
                 <TextBlock Text="Требуется лицензия Minecraft Java Edition"
                            Foreground="{StaticResource MutedBrush}" FontSize="10"
