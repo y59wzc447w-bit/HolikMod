@@ -68,8 +68,14 @@ public final class EventMarker {
             "koth", "босс", "boss", "рейд", "капсула"
     };
 
+    private static final long EVENT_COMMAND_INTERVAL_MS = 60_000L;
+    private static final long EVENT_COMMAND_RESPONSE_WINDOW_MS = 12_000L;
+
     private static volatile Marker activeMarker;
     private static volatile PendingEvent pendingEvent;
+    private static Object trackedConnection;
+    private static long nextEventCommandAtMillis;
+    private static long commandResponseUntilMillis;
 
     private EventMarker() {
     }
@@ -127,6 +133,20 @@ public final class EventMarker {
                     now + MARKER_LIFETIME_MS
             );
             pendingEvent = null;
+            return;
+        }
+
+        // /event responses are not always prefixed with the word "ивент".
+        // During the short response window, accept a coordinate line from the command.
+        if (coordinates != null && now <= commandResponseUntilMillis) {
+            activeMarker = new Marker(
+                    "Событие",
+                    coordinates.x(),
+                    coordinates.y(),
+                    coordinates.z(),
+                    now + MARKER_LIFETIME_MS
+            );
+            commandResponseUntilMillis = 0L;
         }
     }
 
@@ -135,14 +155,34 @@ public final class EventMarker {
     }
 
     public static void tick(Minecraft minecraft) {
-        Marker marker = activeMarker;
-        if (minecraft.level == null || minecraft.player == null) {
+        if (minecraft.level == null || minecraft.player == null
+                || minecraft.getConnection() == null || minecraft.getCurrentServer() == null) {
+            trackedConnection = null;
+            nextEventCommandAtMillis = 0L;
+            commandResponseUntilMillis = 0L;
             activeMarker = null;
             pendingEvent = null;
             return;
         }
 
         long now = System.currentTimeMillis();
+        Object connection = minecraft.getConnection();
+        if (connection != trackedConnection) {
+            trackedConnection = connection;
+            activeMarker = null;
+            pendingEvent = null;
+            nextEventCommandAtMillis = now + 3_000L;
+        }
+
+        // Refresh the server event information on join and then once per minute.
+        // The command is sent without a slash, as required by the client connection API.
+        if (now >= nextEventCommandAtMillis) {
+            minecraft.player.connection.sendCommand("event");
+            commandResponseUntilMillis = now + EVENT_COMMAND_RESPONSE_WINDOW_MS;
+            nextEventCommandAtMillis = now + EVENT_COMMAND_INTERVAL_MS;
+        }
+
+        Marker marker = activeMarker;
         if (marker != null && now >= marker.expiresAtMillis()) {
             activeMarker = null;
         }
