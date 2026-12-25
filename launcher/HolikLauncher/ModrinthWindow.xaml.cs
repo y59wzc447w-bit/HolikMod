@@ -7,7 +7,11 @@ namespace HolikLauncher;
 
 public partial class ModrinthWindow : Window
 {
+    private const int PageSize = 100;
+
     private readonly ModrinthService _modrinthService = new();
+    private int _nextOffset;
+    private int _totalHits;
     private bool _busy;
 
     public ObservableCollection<ModrinthProject> Projects { get; } = new();
@@ -29,6 +33,11 @@ public partial class ModrinthWindow : Window
         await SearchAsync();
     }
 
+    private async void LoadMore_Click(object sender, RoutedEventArgs e)
+    {
+        await SearchAsync(loadMore: true);
+    }
+
     private async void SearchBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter)
@@ -38,24 +47,72 @@ public partial class ModrinthWindow : Window
         await SearchAsync();
     }
 
-    private async Task SearchAsync()
+    private async Task SearchAsync(bool loadMore = false)
     {
         if (_busy)
             return;
 
+        if (loadMore && _nextOffset >= _totalHits)
+            return;
+
         SetBusy(true);
-        StatusText.Text = "Ищем моды на Modrinth…";
+        StatusText.Text = loadMore
+            ? "Загружаем следующую страницу Modrinth…"
+            : "Ищем моды на Modrinth…";
 
         try
         {
-            var results = await _modrinthService.SearchAsync(SearchBox.Text);
-            Projects.Clear();
-            foreach (var project in results)
-                Projects.Add(project);
+            var offset = loadMore ? _nextOffset : 0;
+            var sort = (SortComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "downloads";
+            var page = await _modrinthService.SearchAsync(SearchBox.Text, offset, sort);
 
-            StatusText.Text = results.Count == 0
+            if (!loadMore)
+            {
+                Projects.Clear();
+                _nextOffset = 0;
+            }
+
+            var existingIds = Projects
+                .Select(project => project.ProjectId)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var project in page.Projects)
+            {
+                if (existingIds.Add(project.ProjectId))
+                    Projects.Add(project);
+            }
+
+            _totalHits = page.TotalHits;
+            _nextOffset = Math.Max(page.Offset + page.Limit, offset + page.Limit);
+
+            PageInfoText.Text = $"Показано {Projects.Count:N0} из {_totalHits:N0} модов · до {PageSize} за страницу";
+            EmptyResultsText.Visibility = Projects.Count == 0
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            LoadMoreButton.Visibility = _nextOffset < _totalHits
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            StatusText.Text = page.TotalHits == 0
                 ? "Ничего не найдено. Попробуй другое название."
-                : $"Найдено модов: {results.Count}";
+                : loadMore
+                    ? $"Загружено ещё {page.Projects.Count:N0} модов."
+                    : $"Найдено модов: {_totalHits:N0}. Загружено: {Projects.Count:N0}.";
+        }
+        catch (HttpRequestException ex)
+        {
+            StatusText.Text = "Не удалось связаться с Modrinth";
+            MessageBox.Show(this,
+                "Modrinth временно недоступен или соединение прервано. Проверь интернет и повтори попытку.\n\n"
+                + ex.Message,
+                "Modrinth",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        catch (TaskCanceledException)
+        {
+            StatusText.Text = "Запрос к Modrinth был прерван по тайм-ауту.";
         }
         catch (Exception ex)
         {
@@ -96,6 +153,16 @@ public partial class ModrinthWindow : Window
                 "Modrinth",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
+        }
+        catch (HttpRequestException ex)
+        {
+            StatusText.Text = "Не удалось скачать мод";
+            MessageBox.Show(this,
+                "Не удалось связаться с Modrinth/CDN. Проверь интернет и повтори попытку.\n\n"
+                + ex.Message,
+                "Modrinth",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
         catch (Exception ex)
         {
@@ -163,6 +230,11 @@ public partial class ModrinthWindow : Window
         InstalledMods.Clear();
         foreach (var mod in _modrinthService.GetInstalledMods())
             InstalledMods.Add(mod);
+
+        InstalledCountText.Text = $"Установлено модов: {InstalledMods.Count:N0}";
+        EmptyInstalledText.Visibility = InstalledMods.Count == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void SetBusy(bool busy)
@@ -170,6 +242,10 @@ public partial class ModrinthWindow : Window
         _busy = busy;
         SearchBox.IsEnabled = !busy;
         SearchButton.IsEnabled = !busy;
+        SortComboBox.IsEnabled = !busy;
+        LoadMoreButton.IsEnabled = !busy && _nextOffset < _totalHits;
+        ProjectsListBox.IsEnabled = !busy;
+        InstalledListBox.IsEnabled = !busy;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e)

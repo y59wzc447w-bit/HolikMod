@@ -46,10 +46,25 @@ public sealed class ModrinthService
             new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
-    public async Task<IReadOnlyList<ModrinthProject>> SearchAsync(
+    public async Task<ModrinthSearchPage> SearchAsync(
         string query,
+        int offset = 0,
+        string sort = "downloads",
         CancellationToken cancellationToken = default)
     {
+        const int pageSize = 100;
+        offset = Math.Max(0, offset);
+
+        var safeSort = sort switch
+        {
+            "relevance" => "relevance",
+            "downloads" => "downloads",
+            "follows" => "follows",
+            "newest" => "newest",
+            "updated" => "updated",
+            _ => "downloads"
+        };
+
         var facets = JsonSerializer.Serialize(new[]
         {
             new[] { "project_type:mod" },
@@ -57,9 +72,10 @@ public sealed class ModrinthService
             new[] { "categories:fabric" }
         });
 
-        var index = string.IsNullOrWhiteSpace(query) ? "downloads" : "relevance";
-        var url = $"{ApiBase}/search?query={Uri.EscapeDataString(query.Trim())}"
-                  + $"&facets={Uri.EscapeDataString(facets)}&limit=40&index={index}";
+        var normalizedQuery = (query ?? string.Empty).Trim();
+        var url = $"{ApiBase}/search?query={Uri.EscapeDataString(normalizedQuery)}"
+                  + $"&facets={Uri.EscapeDataString(facets)}"
+                  + $"&limit={pageSize}&offset={offset}&index={safeSort}";
 
         using var response = await _httpClient.GetAsync(url, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -68,7 +84,10 @@ public sealed class ModrinthService
         var result = await JsonSerializer.DeserializeAsync<SearchResponse>(
             stream, JsonOptions, cancellationToken);
 
-        return result?.Hits?
+        if (result is null)
+            throw new InvalidDataException("Modrinth вернул пустой ответ поиска.");
+
+        var projects = result.Hits
             .Where(hit => !string.IsNullOrWhiteSpace(hit.ProjectId)
                           && !string.IsNullOrWhiteSpace(hit.Title))
             .Select(hit => new ModrinthProject
@@ -82,7 +101,15 @@ public sealed class ModrinthService
                 IconUrl = hit.IconUrl,
                 Categories = hit.Categories ?? new List<string>()
             })
-            .ToList() ?? new List<ModrinthProject>();
+            .ToList();
+
+        return new ModrinthSearchPage
+        {
+            Projects = projects,
+            Offset = result.Offset,
+            Limit = result.Limit > 0 ? result.Limit : pageSize,
+            TotalHits = Math.Max(result.TotalHits, result.Offset + projects.Count)
+        };
     }
 
     public async Task InstallProjectAsync(
@@ -108,7 +135,8 @@ public sealed class ModrinthService
     {
         Directory.CreateDirectory(_modsDirectory);
         var manifest = ReadManifest();
-        var byFileName = manifest.Mods
+        var manifestEntries = manifest.Mods ?? new List<InstalledModRecord>();
+        var byFileName = manifestEntries
             .GroupBy(entry => entry.FileName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Last(), StringComparer.OrdinalIgnoreCase);
 
@@ -452,6 +480,15 @@ public sealed class ModrinthService
     {
         [JsonPropertyName("hits")]
         public List<ModrinthSearchHit> Hits { get; set; } = new();
+
+        [JsonPropertyName("offset")]
+        public int Offset { get; set; }
+
+        [JsonPropertyName("limit")]
+        public int Limit { get; set; }
+
+        [JsonPropertyName("total_hits")]
+        public int TotalHits { get; set; }
     }
 
     private sealed class ModrinthSearchHit
@@ -559,6 +596,14 @@ public sealed class ModrinthService
         public string Version { get; set; } = "";
         public DateTimeOffset InstalledAt { get; set; }
     }
+}
+
+public sealed class ModrinthSearchPage
+{
+    public IReadOnlyList<ModrinthProject> Projects { get; init; } = Array.Empty<ModrinthProject>();
+    public int Offset { get; init; }
+    public int Limit { get; init; }
+    public int TotalHits { get; init; }
 }
 
 public sealed class ModrinthProject

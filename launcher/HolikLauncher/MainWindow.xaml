@@ -43,10 +43,8 @@
                     CornerRadius="12" Padding="12,8">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <ComboBox x:Name="AccountModeCombo" SelectedIndex="0"
-                              Width="170" Padding="7,5"
-                              Background="{StaticResource PanelLightBrush}"
-                              Foreground="{StaticResource TextBrush}"
-                              BorderBrush="{StaticResource LineBrush}">
+                              Width="170"
+                              Style="{StaticResource DarkComboBoxStyle}">
                         <ComboBoxItem Content="Microsoft" />
                         <ComboBoxItem Content="Оффлайн-профиль" />
                     </ComboBox>
@@ -122,10 +120,8 @@
                                            FontWeight="Bold" />
                                 <ComboBox x:Name="RamComboBox" SelectedIndex="1"
                                           Width="145" HorizontalAlignment="Left"
-                                          Margin="0,7,0,0" Padding="8,6"
-                                          Background="{StaticResource PanelLightBrush}"
-                                          Foreground="{StaticResource TextBrush}"
-                                          BorderBrush="{StaticResource LineBrush}">
+                                          Margin="0,7,0,0"
+                                          Style="{StaticResource DarkComboBoxStyle}">
                                     <ComboBoxItem Content="2 ГБ" Tag="2048" />
                                     <ComboBoxItem Content="4 ГБ" Tag="4096" />
                                     <ComboBoxItem Content="6 ГБ" Tag="6144" />
