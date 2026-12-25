@@ -33,4 +33,13 @@ JAR появится в `build/libs/`.
 3. Помести собранный JAR в папку `.minecraft/mods`.
 4. Запусти игру с профилем Fabric 1.21.11.
 
-GitHub Actions автоматически собирает проект при каждом push и сохраняет JAR как build artifact.
+## Автоматические сборки и релизы
+
+GitHub Actions автоматически собирает мод при каждом push в `main`, при запуске вручную и для pull request.
+
+- Для push в `main` и ручного запуска workflow создаётся GitHub Release.
+- Каждый релиз получает уникальный тег вида `v1.0.0-build.12`.
+- Готовый мод JAR прикрепляется к релизу.
+- Для pull request выполняется только проверочная сборка без публикации релиза.
+
+Открой вкладку [Releases](https://github.com/y59wzc447w-bit/HolikMod/releases) для скачивания последней версии, а [Actions](https://github.com/y59wzc447w-bit/HolikMod/actions) — для просмотра сборок.
