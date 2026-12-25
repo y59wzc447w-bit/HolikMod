@@ -79,7 +79,7 @@ public final class KeystrokesHud {
     }
 
     public static void renderHud(GuiGraphics graphics, DeltaTracker deltaTracker) {
-        if (!inGame) {
+        if (!HudConfig.showKeystrokes() || !inGame) {
             return;
         }
 

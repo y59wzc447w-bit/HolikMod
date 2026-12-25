@@ -205,6 +205,10 @@ public final class EventMarker {
     }
 
     public static void renderHud(GuiGraphics graphics, DeltaTracker deltaTracker) {
+        if (!HudConfig.showEventMarker()) {
+            return;
+        }
+
         Marker marker = activeMarker;
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;

@@ -18,8 +18,6 @@ import java.util.Locale;
  * Only entities that the server has sent to this client can be detected.
  */
 public final class TntHud {
-    private static final double MAX_DISTANCE = 100.0D;
-    private static final double MAX_DISTANCE_SQUARED = MAX_DISTANCE * MAX_DISTANCE;
     private static final int MAX_VISIBLE_ROWS = 4;
 
     private static volatile List<TntInfo> nearbyTnt = List.of();
@@ -29,12 +27,14 @@ public final class TntHud {
 
     public static void tick(Minecraft minecraft) {
         LocalPlayer player = minecraft.player;
-        if (player == null || minecraft.level == null) {
+        if (player == null || minecraft.level == null || !HudConfig.showTntHud()) {
             nearbyTnt = List.of();
             return;
         }
 
-        AABB searchBox = player.getBoundingBox().inflate(MAX_DISTANCE);
+        double maxDistance = HudConfig.tntRange();
+        double maxDistanceSquared = maxDistance * maxDistance;
+        AABB searchBox = player.getBoundingBox().inflate(maxDistance);
         List<PrimedTnt> entities = minecraft.level.getEntitiesOfClass(
                 PrimedTnt.class,
                 searchBox,
@@ -44,7 +44,7 @@ public final class TntHud {
         List<TntInfo> visible = new ArrayList<>();
         for (PrimedTnt tnt : entities) {
             double distanceSquared = player.distanceToSqr(tnt);
-            if (distanceSquared > MAX_DISTANCE_SQUARED) {
+            if (distanceSquared > maxDistanceSquared) {
                 continue;
             }
 
@@ -67,6 +67,10 @@ public final class TntHud {
     }
 
     public static void renderHud(GuiGraphics graphics, DeltaTracker deltaTracker) {
+        if (!HudConfig.showTntHud()) {
+            return;
+        }
+
         List<TntInfo> tntList = nearbyTnt;
         if (tntList.isEmpty()) {
             return;

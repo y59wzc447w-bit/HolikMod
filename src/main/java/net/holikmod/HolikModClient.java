@@ -1,15 +1,18 @@
 package net.holikmod;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.Identifier;
@@ -30,6 +33,7 @@ import net.minecraft.world.scores.ReadOnlyScoreInfo;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Client-only HP overlay for multiplayer PvP servers.
@@ -39,12 +43,24 @@ import org.joml.Matrix4f;
  * the server instead of guessing or using the local Player#getHealth value.
  */
 public final class HolikModClient implements ClientModInitializer {
-    private static final double MAX_RENDER_DISTANCE_SQUARED = 48.0 * 48.0;
     private static final int BAR_SEGMENTS = 10;
+    private static KeyMapping openHudSettingsKey;
     private static final float TEXT_SCALE = 0.025F;
 
     @Override
     public void onInitializeClient() {
+        HudConfig.load();
+
+        KeyMapping.Category category = KeyMapping.Category.register(
+                Identifier.fromNamespaceAndPath("holikmod", "controls")
+        );
+        openHudSettingsKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.holikmod.open_hud_settings",
+                InputConstants.Type.KEYSYM,
+                GLFW.GLFW_KEY_RIGHT_SHIFT,
+                category
+        ));
+
         WorldRenderEvents.END_MAIN.register(HolikModClient::renderPlayerHealth);
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath("holikmod", "event_marker"),
@@ -69,6 +85,12 @@ public final class HolikModClient implements ClientModInitializer {
         ClientSendMessageEvents.COMMAND.register(EventMarker::onCommandSent);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (openHudSettingsKey.consumeClick()) {
+                if (client.screen == null) {
+                    client.setScreen(new HudSettingsScreen(null));
+                }
+            }
+
             UpdateManager.flushNotification(client);
             EventMarker.tick(client);
             TntHud.tick(client);
@@ -82,10 +104,12 @@ public final class HolikModClient implements ClientModInitializer {
         ClientLevel level = minecraft.level;
         Player localPlayer = minecraft.player;
 
-        if (level == null || localPlayer == null || minecraft.gameRenderer == null) {
+        if (level == null || localPlayer == null || minecraft.gameRenderer == null
+                || !HudConfig.hasAnyPlayerOverlayEnabled()) {
             return;
         }
 
+        double maxRenderDistanceSquared = HudConfig.playerRange() * (double) HudConfig.playerRange();
         Scoreboard scoreboard = level.getScoreboard();
         Camera camera = minecraft.gameRenderer.getMainCamera();
         Vec3 cameraPosition = camera.position();
@@ -100,14 +124,17 @@ public final class HolikModClient implements ClientModInitializer {
             if (target.isInvisibleTo(localPlayer)) {
                 continue;
             }
-            if (target.distanceToSqr(localPlayer) > MAX_RENDER_DISTANCE_SQUARED) {
+            if (target.distanceToSqr(localPlayer) > maxRenderDistanceSquared) {
                 continue;
             }
 
-            Integer health = findServerHealth(scoreboard, target);
-            float absorption = Math.max(0.0F, target.getAbsorptionAmount());
-            String armorLine = getArmorSummary(target);
-            List<StatusLine> effectLines = getEffectLines(target);
+            Integer health = HudConfig.showPlayerHp()
+                    ? findServerHealth(scoreboard, target) : null;
+            float absorption = HudConfig.showGoldenHearts()
+                    ? Math.max(0.0F, target.getAbsorptionAmount()) : 0.0F;
+            String armorLine = HudConfig.showEnemyArmor() ? getArmorSummary(target) : "";
+            List<StatusLine> effectLines = HudConfig.showEnemyEffects()
+                    ? getEffectLines(target) : List.of();
 
             if ((health == null || health < 0) && absorption <= 0.0F
                     && armorLine.isEmpty() && effectLines.isEmpty()) {
