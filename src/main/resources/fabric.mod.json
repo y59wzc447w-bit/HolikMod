@@ -3,7 +3,7 @@
   "id": "holikmod",
   "version": "${version}",
   "name": "HolikMod",
-  "description": "Shows scoreboard-provided player health above nearby players.",
+  "description": "Adds player HP, /event waypoints and nearby primed TNT fuse timers.",
   "authors": ["HolikFake"],
   "license": "MIT",
   "environment": "client",

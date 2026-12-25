@@ -68,16 +68,33 @@ public final class EventMarker {
             "koth", "босс", "boss", "рейд", "капсула"
     };
 
-    private static final long EVENT_COMMAND_INTERVAL_MS = 60_000L;
     private static final long EVENT_COMMAND_RESPONSE_WINDOW_MS = 12_000L;
 
     private static volatile Marker activeMarker;
     private static volatile PendingEvent pendingEvent;
     private static Object trackedConnection;
-    private static long nextEventCommandAtMillis;
     private static long commandResponseUntilMillis;
 
     private EventMarker() {
+    }
+
+    /**
+     * Called when the player manually sends /event. The command itself is
+     * still sent to the server unchanged; we only watch its response.
+     */
+    public static void onCommandSent(String command) {
+        if (command == null || command.isBlank()) {
+            return;
+        }
+
+        String firstWord = command.trim().split("\\s+", 2)[0];
+        if (!firstWord.equalsIgnoreCase("event")) {
+            return;
+        }
+
+        long expiresAt = System.currentTimeMillis() + EVENT_COMMAND_RESPONSE_WINDOW_MS;
+        commandResponseUntilMillis = expiresAt;
+        pendingEvent = new PendingEvent("Ивент", expiresAt);
     }
 
     /**
@@ -158,7 +175,6 @@ public final class EventMarker {
         if (minecraft.level == null || minecraft.player == null
                 || minecraft.getConnection() == null || minecraft.getCurrentServer() == null) {
             trackedConnection = null;
-            nextEventCommandAtMillis = 0L;
             commandResponseUntilMillis = 0L;
             activeMarker = null;
             pendingEvent = null;
@@ -171,15 +187,11 @@ public final class EventMarker {
             trackedConnection = connection;
             activeMarker = null;
             pendingEvent = null;
-            nextEventCommandAtMillis = now + 3_000L;
+            commandResponseUntilMillis = 0L;
         }
 
-        // Refresh the server event information on join and then once per minute.
-        // The command is sent without a slash, as required by the client connection API.
-        if (now >= nextEventCommandAtMillis) {
-            minecraft.player.connection.sendCommand("event");
-            commandResponseUntilMillis = now + EVENT_COMMAND_RESPONSE_WINDOW_MS;
-            nextEventCommandAtMillis = now + EVENT_COMMAND_INTERVAL_MS;
+        if (now > commandResponseUntilMillis) {
+            commandResponseUntilMillis = 0L;
         }
 
         Marker marker = activeMarker;

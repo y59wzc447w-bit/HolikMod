@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
@@ -42,6 +43,10 @@ public final class HolikModClient implements ClientModInitializer {
                 Identifier.fromNamespaceAndPath("holikmod", "event_marker"),
                 EventMarker::renderHud
         );
+        HudElementRegistry.addLast(
+                Identifier.fromNamespaceAndPath("holikmod", "tnt_hud"),
+                TntHud::renderHud
+        );
 
         ClientReceiveMessageEvents.GAME.register(
                 (message, overlay) -> EventMarker.handleMessage(message.getString())
@@ -50,10 +55,12 @@ public final class HolikModClient implements ClientModInitializer {
                 (message, signedMessage, sender, params, receptionTimestamp) ->
                         EventMarker.handleMessage(message.getString())
         );
+        ClientSendMessageEvents.COMMAND.register(EventMarker::onCommandSent);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             UpdateManager.flushNotification(client);
             EventMarker.tick(client);
+            TntHud.tick(client);
         });
         UpdateManager.checkForUpdates();
     }
