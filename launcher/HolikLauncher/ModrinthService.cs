@@ -243,8 +243,8 @@ public sealed class ModrinthService
         string projectId,
         CancellationToken cancellationToken)
     {
-        var gameVersions = Uri.EscapeDataString($"[\\"{MinecraftVersion}\\"]");
-        var loaders = Uri.EscapeDataString("[\\"fabric\\"]");
+        var gameVersions = Uri.EscapeDataString($"[\"{MinecraftVersion}\\"]");
+        var loaders = Uri.EscapeDataString("[\"fabric\\"]");
         var url = $"{ApiBase}/project/{Uri.EscapeDataString(projectId)}/version"
                   + $"?game_versions={gameVersions}&loaders={loaders}";
 
