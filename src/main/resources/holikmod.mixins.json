@@ -4,7 +4,8 @@
   "package": "net.holikmod.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "MouseHandlerMixin"
+    "MouseHandlerMixin",
+    "PlaneCrashEntity"
   ],
   "injectors": {
     "defaultRequire": 1
