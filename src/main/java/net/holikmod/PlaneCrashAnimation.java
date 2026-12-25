@@ -16,7 +16,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.UUID;
 import org.joml.Matrix4f;
 
 import java.util.HashMap;
@@ -24,11 +23,14 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 public class PlaneCrashAnimation implements ClientModInitializer {
     private static final Map<UUID, CrashInstance> ACTIVE_CRASHES = new HashMap<>();
     private static final Set<UUID> TRIGGERED_PLAYERS = new HashSet<>();
+    private static final Map<UUID, Long> LAST_SEEN_PLAYER_TICKS = new HashMap<>();
     private static final long DURATION_MS = 1200L;
+    private static final long PLAYER_TRACK_TIMEOUT_TICKS = 1200L;
 
     private ClientLevel trackedLevel;
 
@@ -62,6 +64,7 @@ public class PlaneCrashAnimation implements ClientModInitializer {
         if (level == null || mc.player == null) {
             ACTIVE_CRASHES.clear();
             TRIGGERED_PLAYERS.clear();
+            LAST_SEEN_PLAYER_TICKS.clear();
             trackedLevel = null;
             return;
         }
@@ -71,6 +74,7 @@ public class PlaneCrashAnimation implements ClientModInitializer {
         if (trackedLevel != level) {
             ACTIVE_CRASHES.clear();
             TRIGGERED_PLAYERS.clear();
+            LAST_SEEN_PLAYER_TICKS.clear();
             trackedLevel = level;
         }
 
@@ -82,6 +86,7 @@ public class PlaneCrashAnimation implements ClientModInitializer {
             }
 
             UUID playerId = player.getUUID();
+            LAST_SEEN_PLAYER_TICKS.put(playerId, level.getGameTime());
             boolean dead = player.isDeadOrDying() || player.getHealth() <= 0.0f;
             if (dead) {
                 if (TRIGGERED_PLAYERS.add(playerId)) {
@@ -94,6 +99,19 @@ public class PlaneCrashAnimation implements ClientModInitializer {
                 // A living player has respawned; allow the next death to
                 // trigger another animation, without relying on reusable entity IDs.
                 TRIGGERED_PLAYERS.remove(playerId);
+            }
+        }
+
+        // Forget players that have left this client world for a while.
+        // A short grace period avoids treating a temporary entity removal
+        // during a death/respawn transition as a brand-new player.
+        long currentGameTick = level.getGameTime();
+        Iterator<Map.Entry<UUID, Long>> seenIt = LAST_SEEN_PLAYER_TICKS.entrySet().iterator();
+        while (seenIt.hasNext()) {
+            Map.Entry<UUID, Long> entry = seenIt.next();
+            if (currentGameTick - entry.getValue() > PLAYER_TRACK_TIMEOUT_TICKS) {
+                TRIGGERED_PLAYERS.remove(entry.getKey());
+                seenIt.remove();
             }
         }
 
