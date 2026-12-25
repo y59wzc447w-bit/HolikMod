@@ -1,6 +1,8 @@
 package net.holikmod;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.trethore.graphene.api.Graphene;
+import io.github.trethore.graphene.api.GrapheneContext;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -45,11 +47,14 @@ import org.lwjgl.glfw.GLFW;
 public final class HolikModClient implements ClientModInitializer {
     private static final int BAR_SEGMENTS = 10;
     private static KeyMapping openHudSettingsKey;
+    private static KeyMapping openBrowserKey;
+    private static GrapheneContext grapheneContext;
     private static final float TEXT_SCALE = 0.025F;
 
     @Override
     public void onInitializeClient() {
         HudConfig.load();
+        grapheneContext = Graphene.register(HolikModClient.class);
 
         KeyMapping.Category category = KeyMapping.Category.register(
                 Identifier.fromNamespaceAndPath("holikmod", "controls")
@@ -58,6 +63,12 @@ public final class HolikModClient implements ClientModInitializer {
                 "key.holikmod.open_hud_settings",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT,
+                category
+        ));
+        openBrowserKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.holikmod.open_browser",
+                InputConstants.Type.KEYSYM,
+                GLFW.GLFW_KEY_F8,
                 category
         ));
 
@@ -90,6 +101,11 @@ public final class HolikModClient implements ClientModInitializer {
                     client.setScreen(new HudSettingsScreen(null));
                 }
             }
+            while (openBrowserKey.consumeClick()) {
+                if (!(client.screen instanceof HolikBrowserScreen)) {
+                    client.setScreen(new HolikBrowserScreen(client.screen));
+                }
+            }
 
             UpdateManager.flushNotification(client);
             EventMarker.tick(client);
@@ -97,6 +113,13 @@ public final class HolikModClient implements ClientModInitializer {
             KeystrokesHud.tick(client);
         });
         UpdateManager.checkForUpdates();
+    }
+
+    public static GrapheneContext grapheneContext() {
+        if (grapheneContext == null) {
+            throw new IllegalStateException("Graphene has not been registered yet");
+        }
+        return grapheneContext;
     }
 
     private static void renderPlayerHealth(WorldRenderContext context) {

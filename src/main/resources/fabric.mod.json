@@ -3,8 +3,10 @@
   "id": "holikmod",
   "version": "${version}",
   "name": "HolikMod",
-  "description": "Adds player HP, /event waypoints and nearby primed TNT fuse timers.",
-  "authors": ["HolikFake"],
+  "description": "Adds player overlays, event waypoints, TNT timers and an in-game Chromium browser.",
+  "authors": [
+    "HolikFake"
+  ],
   "license": "MIT",
   "environment": "client",
   "mixins": [
@@ -16,9 +18,10 @@
     ]
   },
   "depends": {
-    "fabricloader": ">=0.18.0",
+    "fabricloader": ">=0.19.3",
     "minecraft": "~1.21.11",
     "java": ">=21",
-    "fabric-api": "*"
+    "fabric-api": ">=0.141.6+1.21.11",
+    "grapheneui": ">=2.4.0"
   }
 }

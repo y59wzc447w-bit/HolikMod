@@ -21,6 +21,8 @@ dependencies {
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    modImplementation("io.github.trethore:graphene-ui-1.21.11:2.4.0")
+    include("io.github.trethore:graphene-ui-1.21.11:2.4.0")
 }
 
 processResources {

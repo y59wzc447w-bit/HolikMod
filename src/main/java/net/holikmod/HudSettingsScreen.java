@@ -106,7 +106,7 @@ public final class HudSettingsScreen extends Screen {
                 panelY + PANEL_HEIGHT, 0xFF364453);
 
         graphics.drawCenteredString(font, "HOLIKMOD  •  HUD", width / 2, panelY + 12, 0xFFFFFFFF);
-        graphics.drawCenteredString(font, "Right Shift — открыть настройки", width / 2,
+        graphics.drawCenteredString(font, "Right Shift — HUD  •  F8 — браузер", width / 2,
                 panelY + 30, 0xFF9EADBD);
 
         int rightX = panelX + 16 + (panelWidth - 44) / 2 + 12;
