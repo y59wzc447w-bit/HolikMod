@@ -1,0 +1,192 @@
+package net.holikmod;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.ReadOnlyScoreInfo;
+import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
+import org.joml.Matrix4f;
+
+/**
+ * Client-only HP overlay for multiplayer PvP servers.
+ *
+ * Other players' live health is not generally sent to a vanilla client.
+ * This mod deliberately reads a HEALTH scoreboard objective supplied by
+ * the server instead of guessing or using the local Player#getHealth value.
+ */
+public final class HolikModClient implements ClientModInitializer {
+    private static final double MAX_RENDER_DISTANCE_SQUARED = 48.0 * 48.0;
+    private static final int BAR_SEGMENTS = 10;
+    private static final float TEXT_SCALE = 0.025F;
+
+    @Override
+    public void onInitializeClient() {
+        WorldRenderEvents.END_MAIN.register(HolikModClient::renderPlayerHealth);
+    }
+
+    private static void renderPlayerHealth(WorldRenderContext context) {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
+        Player localPlayer = minecraft.player;
+
+        if (level == null || localPlayer == null || minecraft.gameRenderer == null) {
+            return;
+        }
+
+        Scoreboard scoreboard = level.getScoreboard();
+        Camera camera = minecraft.gameRenderer.getMainCamera();
+        Vec3 cameraPosition = camera.position();
+        Font font = minecraft.font;
+        PoseStack matrices = context.matrices();
+        MultiBufferSource buffers = context.consumers();
+
+        for (Player target : level.players()) {
+            if (target == localPlayer || !target.isAlive() || target.isSpectator()) {
+                continue;
+            }
+            if (target.isInvisibleTo(localPlayer)) {
+                continue;
+            }
+            if (target.distanceToSqr(localPlayer) > MAX_RENDER_DISTANCE_SQUARED) {
+                continue;
+            }
+
+            Integer health = findServerHealth(scoreboard, target);
+            if (health == null || health < 0) {
+                continue;
+            }
+
+            renderOne(matrices, buffers, font, camera, cameraPosition, target, health);
+        }
+    }
+
+    /**
+     * Finds an actual score received from the server. Prefer the below-name
+     * slot, then check any other HEALTH objective sent to this client.
+     */
+    private static Integer findServerHealth(Scoreboard scoreboard, Player target) {
+        Objective belowName = scoreboard.getDisplayObjective(DisplaySlot.BELOW_NAME);
+        if (isHealthObjective(belowName)) {
+            Integer score = readScore(scoreboard, target, belowName);
+            if (score != null) {
+                return score;
+            }
+        }
+
+        for (Objective objective : scoreboard.getObjectives()) {
+            if (objective == belowName || !isHealthObjective(objective)) {
+                continue;
+            }
+
+            Integer score = readScore(scoreboard, target, objective);
+            if (score != null) {
+                return score;
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean isHealthObjective(Objective objective) {
+        return objective != null && objective.getCriteria() == ObjectiveCriteria.HEALTH;
+    }
+
+    private static Integer readScore(Scoreboard scoreboard, Player target, Objective objective) {
+        ReadOnlyScoreInfo scoreInfo = scoreboard.getPlayerScoreInfo(target, objective);
+        return scoreInfo == null ? null : scoreInfo.value();
+    }
+
+    private static void renderOne(
+            PoseStack matrices,
+            MultiBufferSource buffers,
+            Font font,
+            Camera camera,
+            Vec3 cameraPosition,
+            Player target,
+            int health
+    ) {
+        Vec3 relativePosition = target.position()
+                .add(0.0, target.getBbHeight() + 0.38, 0.0)
+                .subtract(cameraPosition);
+
+        float ratio = Math.max(0.0F, Math.min(1.0F, health / 20.0F));
+        int healthColor = ratio > 0.60F ? 0xFF55FF55
+                : ratio > 0.30F ? 0xFFFFFF55
+                : 0xFFFF5555;
+
+        String label = "HP: " + health;
+        String fullBar = "||||||||||";
+        int filledSegments = Math.max(0, Math.min(BAR_SEGMENTS,
+                Math.round(ratio * BAR_SEGMENTS)));
+        String filledBar = "|".repeat(filledSegments);
+        String emptyBar = "|".repeat(BAR_SEGMENTS - filledSegments);
+
+        matrices.pushPose();
+        try {
+            matrices.translate(relativePosition.x, relativePosition.y, relativePosition.z);
+            matrices.mulPose(camera.rotation());
+            matrices.scale(-TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
+
+            Matrix4f pose = matrices.last().pose();
+            float labelX = -font.width(label) / 2.0F;
+            float barX = -font.width(fullBar) / 2.0F;
+
+            font.drawInBatch(
+                    label,
+                    labelX,
+                    0.0F,
+                    healthColor,
+                    true,
+                    pose,
+                    buffers,
+                    Font.DisplayMode.NORMAL,
+                    0x99000000,
+                    LightTexture.FULL_BRIGHT
+            );
+
+            if (!filledBar.isEmpty()) {
+                font.drawInBatch(
+                        filledBar,
+                        barX,
+                        font.lineHeight,
+                        healthColor,
+                        true,
+                        pose,
+                        buffers,
+                        Font.DisplayMode.NORMAL,
+                        0x99000000,
+                        LightTexture.FULL_BRIGHT
+                );
+            }
+
+            if (!emptyBar.isEmpty()) {
+                font.drawInBatch(
+                        emptyBar,
+                        barX + font.width(filledBar),
+                        font.lineHeight,
+                        0xFF777777,
+                        true,
+                        pose,
+                        buffers,
+                        Font.DisplayMode.NORMAL,
+                        0x99000000,
+                        LightTexture.FULL_BRIGHT
+                );
+            }
+        } finally {
+            matrices.popPose();
+        }
+    }
+}
