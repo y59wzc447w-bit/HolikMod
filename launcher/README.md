@@ -37,3 +37,5 @@ The executable is written to `artifacts/HolikLauncher.exe`.
 ## GitHub Actions
 
 The workflow `.github/workflows/launcher-build.yml` builds the Windows executable whenever the `launcher` branch is updated. The published build is available as a downloadable Actions artifact.
+
+The offline profile does not sign in to Microsoft, and the launcher never attempts to change a server's authentication configuration.
