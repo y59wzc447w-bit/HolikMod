@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "holikmod",
+  "version": "${version}",
+  "name": "HolikMod",
+  "description": "Shows scoreboard-provided player health above nearby players.",
+  "authors": ["HolikFake"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "net.holikmod.HolikModClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
