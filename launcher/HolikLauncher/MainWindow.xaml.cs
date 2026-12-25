@@ -41,9 +41,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this,
-                "Не удалось войти в Minecraft.
-
-" + ex.Message,
+                "Не удалось войти в Minecraft.\n\n" + ex.Message,
                 "Вход Microsoft",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -78,9 +76,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this,
-                "Не удалось установить или запустить Minecraft.
-
-" + ex.Message,
+                "Не удалось установить или запустить Minecraft.\n\n" + ex.Message,
                 "HolikLauncher",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
