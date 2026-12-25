@@ -1,12 +1,12 @@
 package net.holikmod;
 
 import net.fabricmc.api.ClientModInitializer;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.render.WorldRenderEvents;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.particle.ParticleTypes;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
+import org.joml.AxisAngle;
 
 public class PlaneCrashAnimation {
     
@@ -15,7 +15,7 @@ public class PlaneCrashAnimation {
     
     public static void init(ClientModInitializer modInitializer) {
         modInitializer.registerRenderEvent(WorldRenderEvents.AFTER_ENTITIES, event -> {
-            MinecraftClient mc = MinecraftClient.getInstance();
+            Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.world == null) return;
             
             for (var entity : event.getEntityBuffer()) {
@@ -27,7 +27,7 @@ public class PlaneCrashAnimation {
         });
     }
     
-    private static void checkAndAnimateCrash(LivingEntity entity, MinecraftClient mc) {
+    private static void checkAndAnimateCrash(LivingEntity entity, Minecraft mc) {
         if (entity.isDead() && !entity.isRemoved()) {
             float t = entity.getPlaneCrashTimer();
             if (t >= 1.0f) {
@@ -76,7 +76,7 @@ public class PlaneCrashAnimation {
         }
     }
     
-    private static void animateCrash(LivingEntity entity, MinecraftClient mc) {
+    private static void animateCrash(LivingEntity entity, Minecraft mc) {
         float t = entity.getPlaneCrashTimer();
         if (t <= 0.0f) return;
         
@@ -86,11 +86,10 @@ public class PlaneCrashAnimation {
         
         entity.setPos(pos.x, newY, pos.z);
         
-        Quaternionf rot = new Quaternionf();
-        rot.setEuler(new float[]{0.0f, ROTATION_SPEED * t, 0.0f});
-        
         Matrix4f matrix = mc.world.getRenderMatrix(entity);
         matrix.perspective(75.0f, (float)(mc.getWindow().getAspectRatio()), 0.1f, 1000.0f);
-        matrix.multiply(rot);
+        AxisAngle rot = new AxisAngle();
+        rot.set(new float[]{0.0f, ROTATION_SPEED * t, 0.0f});
+        matrix.mulPose(rot);
     }
 }
