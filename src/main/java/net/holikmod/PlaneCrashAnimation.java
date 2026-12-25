@@ -5,10 +5,11 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
@@ -18,13 +19,14 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 public class PlaneCrashAnimation implements ClientModInitializer {
     private static final Map<Integer, CrashInstance> ACTIVE_CRASHES = new HashMap<>();
+    private static final Set<Integer> TRIGGERED_ENTITIES = new HashSet<>();
     private static final long DURATION_MS = 1200L;
 
     private static class CrashInstance {
@@ -41,25 +43,24 @@ public class PlaneCrashAnimation implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
-        WorldRenderEvents.AFTER_ENTITIES.register(this::renderPlanes);
+        WorldRenderEvents.AFTER_ENTITIES.register(context -> renderPlanes(context.matrixStack(), context.camera().getPosition(), context.consumers()));
     }
 
     private void onClientTick(Minecraft mc) {
         ClientLevel level = mc.level;
         if (level == null || mc.player == null) {
             ACTIVE_CRASHES.clear();
+            TRIGGERED_ENTITIES.clear();
             return;
         }
 
-        // Check for deaths of LivingEntities (excluding the player)
         for (Entity entity : level.entitiesForRendering()) {
             if (entity instanceof LivingEntity living && entity != mc.player) {
                 int id = living.getId();
-                // If the entity is dead/dying and we haven't recorded this death yet
-                if ((living.isDeadOrDying() || living.getHealth() <= 0.0f) && !ACTIVE_CRASHES.containsKey(id)) {
+                if ((living.isDeadOrDying() || living.getHealth() <= 0.0f) && !TRIGGERED_ENTITIES.contains(id)) {
+                    TRIGGERED_ENTITIES.add(id);
                     ACTIVE_CRASHES.put(id, new CrashInstance(living.position(), System.currentTimeMillis()));
-                    // Play sound at the start of the crash
-                    mc.getSoundManager().play(SimpleSoundInstance.forUi(SoundEvents.FIREWORK_ROCKET_LAUNCH, 0.5f, 1.5f));
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.FIREWORK_ROCKET_LAUNCH, 0.5f, 1.5f));
                 }
             }
         }
@@ -67,21 +68,17 @@ public class PlaneCrashAnimation implements ClientModInitializer {
         long now = System.currentTimeMillis();
         Iterator<Map.Entry<Integer, CrashInstance>> it = ACTIVE_CRASHES.entrySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<Integer, CrashInstance> entry = it.next();
-            CrashInstance crash = entry.getValue();
+            CrashInstance crash = it.next().getValue();
             float t = (now - crash.startTime) / (float) DURATION_MS;
 
             if (t < 1.0f) {
-                // Plane is flying: add particles and render later in AFTER_ENTITIES
                 Vec3 pos = getPlanePosition(crash.targetPos, t);
                 level.addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, pos.x, pos.y, pos.z, 0.0, 0.02, 0.0);
                 level.addParticle(ParticleTypes.FLAME, pos.x, pos.y, pos.z, 0.0, 0.0, 0.0);
             } else {
                 if (!crash.exploded) {
                     crash.exploded = true;
-                    // Play explosion sound
-                    mc.getSoundManager().play(SimpleSoundInstance.forUi(SoundEvents.GENERIC_EXPLODE, 0.8f, 2.0f));
-                    // Spawn explosion particles at the target position
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.GENERIC_EXPLODE.value(), 0.8f, 2.0f));
                     level.addParticle(ParticleTypes.EXPLOSION_EMITTER, crash.targetPos.x, crash.targetPos.y + 0.5, crash.targetPos.z, 0.0, 0.0, 0.0);
                     for (int i = 0; i < 20; i++) {
                         double vx = (level.random.nextDouble() - 0.5) * 0.4;
@@ -90,10 +87,8 @@ public class PlaneCrashAnimation implements ClientModInitializer {
                         level.addParticle(ParticleTypes.FLAME, crash.targetPos.x, crash.targetPos.y + 0.5, crash.targetPos.z, vx, vy, vz);
                         level.addParticle(ParticleTypes.LARGE_SMOKE, crash.targetPos.x, crash.targetPos.y + 0.5, crash.targetPos.z, vx, vy, vz);
                     }
-                    // Remove the crash instance after explosion
-                    it.remove();
-                } else if (t >= 1.3f) {
-                    // Fully cleaned up after some time
+                }
+                if (t >= 1.3f) {
                     it.remove();
                 }
             }
@@ -112,21 +107,19 @@ public class PlaneCrashAnimation implements ClientModInitializer {
         );
     }
 
-    private void renderPlanes(PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource consumers) {
-        if (ACTIVE_CRASHES.isEmpty()) return;
+    private void renderPlanes(PoseStack poseStack, Vec3 cameraPos, MultiBufferSource consumers) {
+        if (poseStack == null || consumers == null || ACTIVE_CRASHES.isEmpty()) return;
 
         long now = System.currentTimeMillis();
-        VertexConsumer buffer = consumers.getBuffer(RenderType.debugFilledBox());
+        VertexConsumer buffer = consumers.getBuffer(RenderTypes.debugFilledBox());
 
         for (CrashInstance crash : ACTIVE_CRASHES.values()) {
             float t = (now - crash.startTime) / (float) DURATION_MS;
-            if (t >= 1.0f) continue; // Plane has already crashed/exploded
+            if (t >= 1.0f) continue;
 
             Vec3 pos = getPlanePosition(crash.targetPos, t);
             poseStack.pushPose();
-            // Translate to the plane's position relative to camera
-            poseStack.translate(pos.x - 0.0, pos.y - 0.0, pos.z - 0.0);
-            // Apply some rotation so the plane faces the viewer somewhat
+            poseStack.translate(pos.x - cameraPos.x, pos.y - cameraPos.y, pos.z - cameraPos.z);
             poseStack.mulPose(Axis.YP.rotationDegrees(45.0f));
             poseStack.mulPose(Axis.XP.rotationDegrees(48.0f));
 
@@ -147,32 +140,31 @@ public class PlaneCrashAnimation implements ClientModInitializer {
 
     private static void drawBox(PoseStack poseStack, VertexConsumer buffer, float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float r, float g, float b, float a) {
         Matrix4f m = poseStack.last().pose();
-        // Низ (bottom)
         buffer.addVertex(m, minX, minY, minZ).setColor(r, g, b, a);
         buffer.addVertex(m, maxX, minY, minZ).setColor(r, g, b, a);
         buffer.addVertex(m, maxX, minY, maxZ).setColor(r, g, b, a);
         buffer.addVertex(m, minX, minY, maxZ).setColor(r, g, b, a);
-        // Верх (top)
+
         buffer.addVertex(m, minX, maxY, maxZ).setColor(r, g, b, a);
         buffer.addVertex(m, maxX, maxY, maxZ).setColor(r, g, b, a);
         buffer.addVertex(m, maxX, maxY, minZ).setColor(r, g, b, a);
         buffer.addVertex(m, minX, maxY, minZ).setColor(r, g, b, a);
-        // Перед (front)
+
         buffer.addVertex(m, minX, minY, maxZ).setColor(r, g, b, a);
         buffer.addVertex(m, maxX, minY, maxZ).setColor(r, g, b, a);
         buffer.addVertex(m, maxX, maxY, maxZ).setColor(r, g, b, a);
         buffer.addVertex(m, minX, maxY, maxZ).setColor(r, g, b, a);
-        // Зад (back)
+
         buffer.addVertex(m, maxX, minY, minZ).setColor(r, g, b, a);
         buffer.addVertex(m, minX, minY, minZ).setColor(r, g, b, a);
         buffer.addVertex(m, minX, maxY, minZ).setColor(r, g, b, a);
         buffer.addVertex(m, maxX, maxY, minZ).setColor(r, g, b, a);
-        // Лево (left)
+
         buffer.addVertex(m, minX, minY, minZ).setColor(r, g, b, a);
         buffer.addVertex(m, minX, minY, maxZ).setColor(r, g, b, a);
         buffer.addVertex(m, minX, maxY, maxZ).setColor(r, g, b, a);
         buffer.addVertex(m, minX, maxY, minZ).setColor(r, g, b, a);
-        // Право (right)
+
         buffer.addVertex(m, maxX, minY, maxZ).setColor(r, g, b, a);
         buffer.addVertex(m, maxX, minY, minZ).setColor(r, g, b, a);
         buffer.addVertex(m, maxX, maxY, minZ).setColor(r, g, b, a);
