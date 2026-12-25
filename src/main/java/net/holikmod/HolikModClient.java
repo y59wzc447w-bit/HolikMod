@@ -93,11 +93,13 @@ public final class HolikModClient implements ClientModInitializer {
             }
 
             Integer health = findServerHealth(scoreboard, target);
-            if (health == null || health < 0) {
+            float absorption = Math.max(0.0F, target.getAbsorptionAmount());
+            if ((health == null || health < 0) && absorption <= 0.0F) {
                 continue;
             }
 
-            renderOne(matrices, buffers, font, camera, cameraPosition, target, health);
+            renderOne(matrices, buffers, font, camera, cameraPosition,
+                    target, health, absorption);
         }
     }
 
@@ -144,23 +146,37 @@ public final class HolikModClient implements ClientModInitializer {
             Camera camera,
             Vec3 cameraPosition,
             Player target,
-            int health
+            Integer health,
+            float absorption
     ) {
         Vec3 relativePosition = target.position()
-                .add(0.0, target.getBbHeight() + 0.38, 0.0)
+                .add(0.0, target.getBbHeight() + 0.42, 0.0)
                 .subtract(cameraPosition);
 
-        float ratio = Math.max(0.0F, Math.min(1.0F, health / 20.0F));
+        boolean hasHealth = health != null && health >= 0;
+        float ratio = hasHealth
+                ? Math.max(0.0F, Math.min(1.0F, health / 20.0F))
+                : 0.0F;
         int healthColor = ratio > 0.60F ? 0xFF55FF55
                 : ratio > 0.30F ? 0xFFFFFF55
                 : 0xFFFF5555;
 
-        String label = "HP: " + health;
+        String label = hasHealth ? "HP: " + health : "";
         String fullBar = "||||||||||";
         int filledSegments = Math.max(0, Math.min(BAR_SEGMENTS,
                 Math.round(ratio * BAR_SEGMENTS)));
         String filledBar = "|".repeat(filledSegments);
         String emptyBar = "|".repeat(BAR_SEGMENTS - filledSegments);
+
+        String absorptionLabel = "";
+        if (absorption > 0.0F) {
+            int heartCount = Math.max(1, Math.min(10, (int) Math.ceil(absorption / 2.0F)));
+            String hearts = "♥".repeat(heartCount);
+            String amount = Math.abs(absorption - Math.round(absorption)) < 0.05F
+                    ? Integer.toString(Math.round(absorption))
+                    : String.format(java.util.Locale.ROOT, "%.1f", absorption);
+            absorptionLabel = hearts + " +" + amount;
+        }
 
         matrices.pushPose();
         try {
@@ -169,27 +185,33 @@ public final class HolikModClient implements ClientModInitializer {
             matrices.scale(-TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
 
             Matrix4f pose = matrices.last().pose();
-            float labelX = -font.width(label) / 2.0F;
-            float barX = -font.width(fullBar) / 2.0F;
+            float lineY = 0.0F;
 
-            font.drawInBatch(
-                    label,
-                    labelX,
-                    0.0F,
-                    healthColor,
-                    true,
-                    pose,
-                    buffers,
-                    Font.DisplayMode.NORMAL,
-                    0x99000000,
-                    LightTexture.FULL_BRIGHT
-            );
-
-            if (!filledBar.isEmpty()) {
+            if (!absorptionLabel.isEmpty()) {
+                float absorptionX = -font.width(absorptionLabel) / 2.0F;
                 font.drawInBatch(
-                        filledBar,
-                        barX,
-                        font.lineHeight,
+                        absorptionLabel,
+                        absorptionX,
+                        lineY,
+                        0xFFFFD54A,
+                        true,
+                        pose,
+                        buffers,
+                        Font.DisplayMode.NORMAL,
+                        0x99000000,
+                        LightTexture.FULL_BRIGHT
+                );
+                lineY += font.lineHeight;
+            }
+
+            if (hasHealth) {
+                float labelX = -font.width(label) / 2.0F;
+                float barX = -font.width(fullBar) / 2.0F;
+
+                font.drawInBatch(
+                        label,
+                        labelX,
+                        lineY,
                         healthColor,
                         true,
                         pose,
@@ -198,21 +220,37 @@ public final class HolikModClient implements ClientModInitializer {
                         0x99000000,
                         LightTexture.FULL_BRIGHT
                 );
-            }
+                lineY += font.lineHeight;
 
-            if (!emptyBar.isEmpty()) {
-                font.drawInBatch(
-                        emptyBar,
-                        barX + font.width(filledBar),
-                        font.lineHeight,
-                        0xFF777777,
-                        true,
-                        pose,
-                        buffers,
-                        Font.DisplayMode.NORMAL,
-                        0x99000000,
-                        LightTexture.FULL_BRIGHT
-                );
+                if (!filledBar.isEmpty()) {
+                    font.drawInBatch(
+                            filledBar,
+                            barX,
+                            lineY,
+                            healthColor,
+                            true,
+                            pose,
+                            buffers,
+                            Font.DisplayMode.NORMAL,
+                            0x99000000,
+                            LightTexture.FULL_BRIGHT
+                    );
+                }
+
+                if (!emptyBar.isEmpty()) {
+                    font.drawInBatch(
+                            emptyBar,
+                            barX + font.width(filledBar),
+                            lineY,
+                            0xFF777777,
+                            true,
+                            pose,
+                            buffers,
+                            Font.DisplayMode.NORMAL,
+                            0x99000000,
+                            LightTexture.FULL_BRIGHT
+                    );
+                }
             }
         } finally {
             matrices.popPose();
