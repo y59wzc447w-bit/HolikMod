@@ -106,11 +106,11 @@ public sealed class LauncherService
         var minimumLoader = new Version(0, 19, 3);
 
         var selectedLoader = loaders
-            .Where(loader => TryParseVersion(loader.Version, out var parsed)
+            .Where(loader => TryParseVersion(loader.Version ?? string.Empty, out var parsed)
                              && parsed >= minimumLoader)
             .OrderByDescending(loader =>
             {
-                TryParseVersion(loader.Version, out var parsed);
+                TryParseVersion(loader.Version ?? string.Empty, out var parsed);
                 return parsed;
             })
             .FirstOrDefault();
@@ -121,10 +121,16 @@ public sealed class LauncherService
                 "Для Minecraft 1.21.11 не найден Fabric Loader 0.19.3 или новее.");
         }
 
+        var loaderVersion = selectedLoader.Version
+            ?? throw new InvalidOperationException("Fabric вернул пустую версию загрузчика.");
+
         _fabricProfileName = await fabricInstaller.Install(
             MinecraftVersion,
-            selectedLoader.Version,
+            loaderVersion,
             _minecraftPath);
+
+        // Refresh the internal version list after Fabric created its profile.
+        await _minecraftLauncher.GetAllVersionsAsync();
 
         StatusChanged?.Invoke("Проверяем библиотеки Fabric и Java…");
         ProgressChanged?.Invoke(48);
@@ -142,13 +148,10 @@ public sealed class LauncherService
             "0.141.6",
             cancellationToken);
 
-        StatusChanged?.Invoke("Устанавливаем Graphene Browser…");
+        // Graphene is bundled inside the official HolikMod JAR by Gradle's
+        // include(...) dependency, so a separate browser download is not needed.
+        StatusChanged?.Invoke("Проверяем встроенный браузер Graphene…");
         ProgressChanged?.Invoke(88);
-        await InstallLatestModrinthJarAsync(
-            "grapheneui",
-            "graphene",
-            "2.4.0",
-            cancellationToken);
 
         StatusChanged?.Invoke("Запускаем HolikMod…");
         ProgressChanged?.Invoke(96);
@@ -299,7 +302,8 @@ public sealed class LauncherService
 
         var uri = new Uri(selectedFile.Url);
         if (uri.Scheme != Uri.UriSchemeHttps
-            || !uri.Host.EndsWith("modrinth.com", StringComparison.OrdinalIgnoreCase))
+            || !(uri.Host.Equals("modrinth.com", StringComparison.OrdinalIgnoreCase)
+                 || uri.Host.EndsWith(".modrinth.com", StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException($"Отклонена неожиданная ссылка загрузки {projectSlug}.");
         }
