@@ -307,6 +307,7 @@ public final class HolikModClient implements ClientModInitializer {
         } finally {
             matrices.popPose();
         }
+    }
 
     private static String getArmorSummary(Player target) {
         StringBuilder summary = new StringBuilder();
@@ -380,6 +381,5 @@ public final class HolikModClient implements ClientModInitializer {
     }
 
     private record StatusLine(String text, int color) {
-    }
     }
 }
