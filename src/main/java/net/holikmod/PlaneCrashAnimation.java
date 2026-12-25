@@ -43,7 +43,11 @@ public class PlaneCrashAnimation implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
-        WorldRenderEvents.AFTER_ENTITIES.register(context -> renderPlanes(context.matrixStack(), context.camera().getPosition(), context.consumers()));
+        WorldRenderEvents.AFTER_ENTITIES.register(context -> {
+            Minecraft mc = Minecraft.getInstance();
+            Vec3 cameraPos = mc.gameRenderer.getMainCamera().position();
+            renderPlanes(context.matrices(), cameraPos, context.consumers());
+        });
     }
 
     private void onClientTick(Minecraft mc) {
