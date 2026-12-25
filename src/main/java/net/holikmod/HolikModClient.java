@@ -2,6 +2,7 @@ package net.holikmod;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.Camera;
@@ -34,6 +35,8 @@ public final class HolikModClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         WorldRenderEvents.END_MAIN.register(HolikModClient::renderPlayerHealth);
+        ClientTickEvents.END_CLIENT_TICK.register(UpdateManager::flushNotification);
+        UpdateManager.checkForUpdates();
     }
 
     private static void renderPlayerHealth(WorldRenderContext context) {
