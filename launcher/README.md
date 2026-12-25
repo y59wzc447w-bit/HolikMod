@@ -11,11 +11,14 @@ Windows x64 launcher for **HolikMod** on Minecraft Java 1.21.11.
 - Uses the official Minecraft version files and Fabric installer.
 - Installs a compatible Fabric Loader (0.19.3 or newer).
 - Downloads the latest HolikMod JAR from the project's GitHub Releases.
-- Resolves Fabric API from Modrinth for Minecraft 1.21.11. The Graphene browser dependency is bundled in the HolikMod release JAR.
+- Includes a built-in Modrinth catalog for searching, installing, and removing Fabric mods compatible with Minecraft 1.21.11.
+- Installs required Modrinth dependencies automatically and verifies downloaded JAR hashes.
+- Protects the HolikMod and Fabric API files from accidental removal. The Graphene browser dependency is bundled in the HolikMod release JAR.
 - Verifies published file checksums when available.
 - Installs into an isolated folder: `%AppData%\HolikLauncher\game`.
 - Lets the player select 2, 4, 6, or 8 GB of RAM.
 - Supports cancelling installation and downloads.
+- Lists installed JAR mods from the launcher's isolated mods folder.
 
 ## Account modes
 

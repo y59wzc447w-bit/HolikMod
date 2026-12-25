@@ -150,6 +150,12 @@ public partial class MainWindow : Window
         _installCancellation.Cancel();
     }
 
+    private void Modrinth_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new ModrinthWindow { Owner = this };
+        window.ShowDialog();
+    }
+
     private void SetBusy(bool busy, string? status = null, bool allowCancel = false)
     {
         _busy = busy;

@@ -1,0 +1,185 @@
+<Window x:Class="HolikLauncher.ModrinthWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Modrinth — HolikLauncher"
+        Width="1000" Height="720"
+        MinWidth="820" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="58" />
+            <RowDefinition Height="12" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="12" />
+            <RowDefinition Height="32" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="MODRINTH" FontSize="25" FontWeight="Black"
+                           Foreground="#A78BFA" />
+                <TextBlock Text="Каталог модов Fabric • Minecraft 1.21.11"
+                           FontSize="11" Foreground="{StaticResource MutedBrush}" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="ЗАКРЫТЬ"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    VerticalAlignment="Center" Click="Close_Click" />
+        </Grid>
+
+        <Border Grid.Row="2" Background="{StaticResource PanelBrush}"
+                BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                CornerRadius="18" Padding="16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="10" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Background="#28203D" CornerRadius="8"
+                        Padding="10,8">
+                    <TextBlock Text="Внимание: сторонние моды могут выполнять код на компьютере. Устанавливай только моды, которым доверяешь."
+                               Foreground="#DDD6FE" FontSize="11"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <TabControl Grid.Row="2" Background="Transparent"
+                            BorderThickness="0">
+                    <TabItem Header="КАТАЛОГ MODRINTH">
+                        <Grid Margin="8,12,8,4">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="SearchBox" Height="38" Padding="12,8"
+                                         FontSize="13" VerticalContentAlignment="Center"
+                                         Background="{StaticResource PanelLightBrush}"
+                                         Foreground="{StaticResource TextBrush}"
+                                         BorderBrush="{StaticResource LineBrush}"
+                                         ToolTip="Название мода, например Sodium"
+                                         KeyDown="SearchBox_KeyDown" />
+                                <Button Grid.Column="2" x:Name="SearchButton"
+                                        Content="НАЙТИ МОДЫ"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Padding="20,9" Click="Search_Click" />
+                            </Grid>
+
+                            <ListBox Grid.Row="2" ItemsSource="{Binding Projects}"
+                                     Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource PanelLightBrush}"
+                                                BorderBrush="{StaticResource LineBrush}"
+                                                BorderThickness="1" CornerRadius="12"
+                                                Padding="12" Margin="0,0,0,9">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}"
+                                                               FontSize="15" FontWeight="Bold" />
+                                                    <TextBlock Text="{Binding AuthorAndDownloads}"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource MutedBrush}"
+                                                               Margin="0,3,0,0" />
+                                                    <TextBlock Text="{Binding Description}"
+                                                               FontSize="11" TextWrapping="Wrap"
+                                                               Foreground="#C3CAD5"
+                                                               MaxHeight="38" Margin="0,7,10,0" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="УСТАНОВИТЬ"
+                                                        Style="{StaticResource SecondaryButtonStyle}"
+                                                        VerticalAlignment="Center"
+                                                        Click="Install_Click" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </TabItem>
+
+                    <TabItem Header="УСТАНОВЛЕННЫЕ">
+                        <Grid Margin="8,12,8,4">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid Grid.Row="0">
+                                <TextBlock Text="Моды из папки mods"
+                                           FontSize="13" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" />
+                                <Button HorizontalAlignment="Right"
+                                        Content="ОБНОВИТЬ СПИСОК"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="14,7" Click="RefreshInstalled_Click" />
+                            </Grid>
+                            <ListBox Grid.Row="2" ItemsSource="{Binding InstalledMods}"
+                                     Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource PanelLightBrush}"
+                                                BorderBrush="{StaticResource LineBrush}"
+                                                BorderThickness="1" CornerRadius="12"
+                                                Padding="12" Margin="0,0,0,9">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayName}"
+                                                               FontSize="14" FontWeight="Bold" />
+                                                    <TextBlock Text="{Binding FileName}"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource MutedBrush}"
+                                                               Margin="0,3,0,0" />
+                                                    <TextBlock Text="{Binding Version}"
+                                                               FontSize="10" Foreground="#C3CAD5"
+                                                               Margin="0,3,0,0" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="УДАЛИТЬ"
+                                                        Style="{StaticResource SecondaryButtonStyle}"
+                                                        VerticalAlignment="Center"
+                                                        IsEnabled="{Binding CanRemove}"
+                                                        Click="Remove_Click" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="4">
+            <TextBlock x:Name="StatusText" Text="Готов к поиску модов"
+                       FontSize="11" Foreground="{StaticResource MutedBrush}"
+                       VerticalAlignment="Center" />
+            <TextBlock Text="Источник: Modrinth API"
+                       FontSize="10" Foreground="{StaticResource MutedBrush}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+    </Grid>
+</Window>

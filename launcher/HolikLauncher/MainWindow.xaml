@@ -142,12 +142,24 @@
                             </StackPanel>
                         </Grid>
 
-                        <Button x:Name="PlayButton"
-                                Content="УСТАНОВИТЬ И ИГРАТЬ  →"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                FontSize="15" Padding="24,16"
-                                IsEnabled="False"
-                                Click="Play_Click" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="PlayButton"
+                                    Content="УСТАНОВИТЬ И ИГРАТЬ  →"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    FontSize="14" Padding="20,16"
+                                    IsEnabled="False"
+                                    Click="Play_Click" />
+                            <Button Grid.Column="2"
+                                    Content="МОДЫ / MODRINTH"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="18,16"
+                                    Click="Modrinth_Click" />
+                        </Grid>
                     </StackPanel>
                 </Grid>
             </Border>
