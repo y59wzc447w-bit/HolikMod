@@ -69,6 +69,7 @@ public final class EventMarker {
     };
 
     private static volatile Marker activeMarker;
+    private static volatile PendingEvent pendingEvent;
 
     private EventMarker() {
     }
@@ -82,7 +83,12 @@ public final class EventMarker {
         }
 
         String message = rawMessage.replaceAll("(?i)§[0-9A-FK-OR]", "").trim();
-        if (!containsEventKeyword(message)) {
+        String lowerMessage = message.toLowerCase(Locale.ROOT);
+        long now = System.currentTimeMillis();
+
+        if (containsEventKeyword(message) && isEventEndMessage(lowerMessage)) {
+            activeMarker = null;
+            pendingEvent = null;
             return;
         }
 
@@ -93,29 +99,56 @@ public final class EventMarker {
         }
 
         Coordinates coordinates = findCoordinates(message, player.getBlockY());
-        if (coordinates == null) {
+        if (containsEventKeyword(message)) {
+            String eventName = findEventName(message);
+            if (coordinates != null) {
+                activeMarker = new Marker(
+                        eventName,
+                        coordinates.x(),
+                        coordinates.y(),
+                        coordinates.z(),
+                        now + MARKER_LIFETIME_MS
+                );
+                pendingEvent = null;
+            } else {
+                // Some servers announce the event and its coordinates in separate messages.
+                pendingEvent = new PendingEvent(eventName, now + 120_000L);
+            }
             return;
         }
 
-        String eventName = findEventName(message);
-        activeMarker = new Marker(
-                eventName,
-                coordinates.x(),
-                coordinates.y(),
-                coordinates.z(),
-                System.currentTimeMillis() + MARKER_LIFETIME_MS
-        );
+        PendingEvent pending = pendingEvent;
+        if (coordinates != null && pending != null && now < pending.expiresAtMillis()) {
+            activeMarker = new Marker(
+                    pending.name(),
+                    coordinates.x(),
+                    coordinates.y(),
+                    coordinates.z(),
+                    now + MARKER_LIFETIME_MS
+            );
+            pendingEvent = null;
+        }
+    }
+
+    private static boolean isEventEndMessage(String lowerMessage) {
+        return lowerMessage.matches("(?s).*(?:завершился|закончился|окончился|завершен|завершён|исчез|закрыт).*");
     }
 
     public static void tick(Minecraft minecraft) {
         Marker marker = activeMarker;
         if (minecraft.level == null || minecraft.player == null) {
             activeMarker = null;
+            pendingEvent = null;
             return;
         }
 
-        if (marker != null && System.currentTimeMillis() >= marker.expiresAtMillis()) {
+        long now = System.currentTimeMillis();
+        if (marker != null && now >= marker.expiresAtMillis()) {
             activeMarker = null;
+        }
+        PendingEvent pending = pendingEvent;
+        if (pending != null && now >= pending.expiresAtMillis()) {
+            pendingEvent = null;
         }
     }
 
@@ -314,5 +347,8 @@ public final class EventMarker {
     }
 
     private record Marker(String name, int x, int y, int z, long expiresAtMillis) {
+    }
+
+    private record PendingEvent(String name, long expiresAtMillis) {
     }
 }
