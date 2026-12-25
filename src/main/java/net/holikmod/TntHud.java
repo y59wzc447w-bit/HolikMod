@@ -48,7 +48,15 @@ public final class TntHud {
                 continue;
             }
 
+            String name = tnt.getCustomName() == null
+                    ? "TNT"
+                    : tnt.getCustomName().getString().trim();
+            if (name.isBlank()) {
+                name = "TNT";
+            }
+
             visible.add(new TntInfo(
+                    name,
                     Math.max(0, tnt.getFuse()),
                     distanceSquared
             ));
@@ -69,7 +77,29 @@ public final class TntHud {
 
         int rows = Math.min(MAX_VISIBLE_ROWS, tntList.size());
         String title = "ДИНАМИТ РЯДОМ: " + tntList.size();
-        int panelWidth = 196;
+
+        List<String> lines = new ArrayList<>();
+        int measuredWidth = font.width(title);
+        for (int i = 0; i < rows; i++) {
+            TntInfo info = tntList.get(i);
+            double seconds = info.fuseTicks() / 20.0D;
+            int distance = (int) Math.round(Math.sqrt(info.distanceSquared()));
+            String line = String.format(
+                    Locale.ROOT,
+                    "%d) %s  ·  %.1fс  ·  %d блоков",
+                    i + 1,
+                    info.name(),
+                    seconds,
+                    distance
+            );
+            lines.add(line);
+            measuredWidth = Math.max(measuredWidth, font.width(line));
+        }
+
+        int panelWidth = Math.min(
+                Math.max(196, measuredWidth + 18),
+                Math.max(176, Math.min(320, graphics.guiWidth() - 16))
+        );
         int panelHeight = 19 + rows * 13 + 5;
         int x = Math.max(8, graphics.guiWidth() - panelWidth - 8);
         int y = 8;
@@ -80,23 +110,27 @@ public final class TntHud {
 
         for (int i = 0; i < rows; i++) {
             TntInfo info = tntList.get(i);
-            double seconds = info.fuseTicks() / 20.0D;
-            int distance = (int) Math.round(Math.sqrt(info.distanceSquared()));
-            String line = String.format(
-                    Locale.ROOT,
-                    "%d) %.1fс  ·  %d блоков",
-                    i + 1,
-                    seconds,
-                    distance
-            );
-
             int color = info.fuseTicks() <= 20 ? 0xFFFF5555
                     : info.fuseTicks() <= 40 ? 0xFFFFB347
                     : 0xFFFFFFFF;
+            String line = trimToWidth(font, lines.get(i), panelWidth - 18);
             graphics.drawString(font, line, x + 9, y + 20 + i * 13, color, true);
         }
     }
 
-    private record TntInfo(int fuseTicks, double distanceSquared) {
+    private static String trimToWidth(Font font, String text, int maxWidth) {
+        if (font.width(text) <= maxWidth) {
+            return text;
+        }
+
+        String suffix = "…";
+        String result = text;
+        while (!result.isEmpty() && font.width(result + suffix) > maxWidth) {
+            result = result.substring(0, result.length() - 1);
+        }
+        return result.isEmpty() ? suffix : result + suffix;
+    }
+
+    private record TntInfo(String name, int fuseTicks, double distanceSquared) {
     }
 }
