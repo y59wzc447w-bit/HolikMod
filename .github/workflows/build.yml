@@ -49,9 +49,9 @@ jobs:
         id: version
         shell: bash
         env:
-          REQUESTED_VERSION: \${{ github.event.inputs.version || '' }}
-          BUMP_TYPE: \${{ github.event.inputs.bump || 'none' }}
-          PUSH_BEFORE: \${{ github.event.before || '' }}
+          REQUESTED_VERSION: ${{ github.event.inputs.version || '' }}
+          BUMP_TYPE: ${{ github.event.inputs.bump || 'none' }}
+          PUSH_BEFORE: ${{ github.event.before || '' }}
         run: |
           set -euo pipefail
 
@@ -67,7 +67,7 @@ jobs:
 
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             if [[ -n "$PUSH_BEFORE" && ! "$PUSH_BEFORE" =~ ^0+$ ]]; then
-              COMMIT_RANGE="\${PUSH_BEFORE}..\${GITHUB_SHA}"
+              COMMIT_RANGE="${PUSH_BEFORE}..${GITHUB_SHA}"
               COMMIT_BODIES="$(git log --format=%B "$COMMIT_RANGE")"
               COMMIT_SUBJECTS="$(git log --format=%s "$COMMIT_RANGE")"
             else
@@ -123,36 +123,36 @@ jobs:
           echo "Using HolikMod version $SELECTED_VERSION"
 
       - name: Build mod
-        run: gradle build --no-daemon -Pmod_version="\${{ steps.version.outputs.mod_version }}" -Pbuild_number="\${GITHUB_RUN_NUMBER}"
+        run: gradle build --no-daemon -Pmod_version="${{ steps.version.outputs.mod_version }}" -Pbuild_number="${GITHUB_RUN_NUMBER}"
 
       - name: Prepare release JAR
         shell: bash
         env:
-          MOD_VERSION: \${{ steps.version.outputs.mod_version }}
+          MOD_VERSION: ${{ steps.version.outputs.mod_version }}
         run: |
           set -euo pipefail
           mkdir -p dist
           mapfile -t jars < <(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | sort)
-          if [ "\${#jars[@]}" -ne 1 ]; then
-            echo "Expected exactly one distributable mod JAR, found \${#jars[@]}:"
-            printf '%s\n' "\${jars[@]}"
+          if [ "${#jars[@]}" -ne 1 ]; then
+            echo "Expected exactly one distributable mod JAR, found ${#jars[@]}:"
+            printf '%s\n' "${jars[@]}"
             exit 1
           fi
-          cp "\${jars[0]}" "dist/HolikMod-\${MOD_VERSION}-build.\${GITHUB_RUN_NUMBER}.jar"
-          echo "Prepared dist/HolikMod-\${MOD_VERSION}-build.\${GITHUB_RUN_NUMBER}.jar"
+          cp "${jars[0]}" "dist/HolikMod-${MOD_VERSION}-build.${GITHUB_RUN_NUMBER}.jar"
+          echo "Prepared dist/HolikMod-${MOD_VERSION}-build.${GITHUB_RUN_NUMBER}.jar"
 
       - name: Create release metadata
         if: github.event_name != 'pull_request'
         id: release_meta
         shell: bash
         env:
-          MOD_VERSION: \${{ steps.version.outputs.mod_version }}
-          RELEASE_COMMIT: \${{ steps.version.outputs.commit_sha }}
+          MOD_VERSION: ${{ steps.version.outputs.mod_version }}
+          RELEASE_COMMIT: ${{ steps.version.outputs.commit_sha }}
         run: |
           set -euo pipefail
-          echo "tag_name=v\${MOD_VERSION}-build.\${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          echo "release_name=HolikMod \${MOD_VERSION} (build \${GITHUB_RUN_NUMBER})" >> "$GITHUB_OUTPUT"
-          echo "release_commit=\${RELEASE_COMMIT}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=v${MOD_VERSION}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "release_name=HolikMod ${MOD_VERSION} (build ${GITHUB_RUN_NUMBER})" >> "$GITHUB_OUTPUT"
+          echo "release_commit=${RELEASE_COMMIT}" >> "$GITHUB_OUTPUT"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -166,9 +166,9 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: \${{ steps.release_meta.outputs.tag_name }}
-          name: \${{ steps.release_meta.outputs.release_name }}
-          target_commitish: \${{ steps.release_meta.outputs.release_commit }}
+          tag_name: ${{ steps.release_meta.outputs.tag_name }}
+          name: ${{ steps.release_meta.outputs.release_name }}
+          target_commitish: ${{ steps.release_meta.outputs.release_commit }}
           files: dist/*.jar
           generate_release_notes: true
           fail_on_unmatched_files: true
