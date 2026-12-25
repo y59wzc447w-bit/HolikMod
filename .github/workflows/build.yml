@@ -6,6 +6,21 @@ on:
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Полная версия, например 1.2.0 (имеет приоритет над bump)"
+        required: false
+        type: string
+      bump:
+        description: "Автоматически увеличить версию из gradle.properties"
+        required: false
+        type: choice
+        options:
+          - none
+          - patch
+          - minor
+          - major
+        default: none
 
 permissions:
   contents: write
@@ -16,6 +31,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -28,15 +45,65 @@ jobs:
         with:
           gradle-version: "9.2.1"
 
+      - name: Resolve and persist mod version
+        id: version
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ github.event.inputs.version || '' }}
+          BUMP_TYPE: ${{ github.event.inputs.bump || 'none' }}
+        run: |
+          set -euo pipefail
+
+          CURRENT_VERSION="$(sed -n 's/^mod_version=//p' gradle.properties | head -n 1)"
+          if [[ ! "$CURRENT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid current mod_version in gradle.properties: $CURRENT_VERSION"
+            exit 1
+          fi
+
+          SELECTED_VERSION="$CURRENT_VERSION"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ -n "$REQUESTED_VERSION" ]]; then
+              SELECTED_VERSION="$REQUESTED_VERSION"
+            elif [[ "$BUMP_TYPE" != "none" ]]; then
+              IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
+              case "$BUMP_TYPE" in
+                patch) PATCH=$((PATCH + 1)) ;;
+                minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+                major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+                *) echo "Unsupported bump type: $BUMP_TYPE"; exit 1 ;;
+              esac
+              SELECTED_VERSION="$MAJOR.$MINOR.$PATCH"
+            fi
+          fi
+
+          if [[ ! "$SELECTED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Version must use MAJOR.MINOR.PATCH, for example 1.2.0. Got: $SELECTED_VERSION"
+            exit 1
+          fi
+
+          if [[ "$SELECTED_VERSION" != "$CURRENT_VERSION" ]]; then
+            sed -i "s/^mod_version=.*/mod_version=$SELECTED_VERSION/" gradle.properties
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add gradle.properties
+            git commit -m "chore: bump HolikMod version to $SELECTED_VERSION"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+
+          echo "mod_version=$SELECTED_VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Using HolikMod version $SELECTED_VERSION"
+
       - name: Build mod
-        run: gradle build --no-daemon -Pbuild_number="${GITHUB_RUN_NUMBER}"
+        run: gradle build --no-daemon -Pmod_version="${{ steps.version.outputs.mod_version }}" -Pbuild_number="${GITHUB_RUN_NUMBER}"
 
       - name: Prepare release JAR
         shell: bash
+        env:
+          MOD_VERSION: ${{ steps.version.outputs.mod_version }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          MOD_VERSION="$(sed -n 's/^mod_version=//p' gradle.properties | head -n 1)"
           mapfile -t jars < <(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | sort)
           if [ "${#jars[@]}" -ne 1 ]; then
             echo "Expected exactly one distributable mod JAR, found ${#jars[@]}:"
@@ -50,15 +117,14 @@ jobs:
         if: github.event_name != 'pull_request'
         id: release_meta
         shell: bash
+        env:
+          MOD_VERSION: ${{ steps.version.outputs.mod_version }}
+          RELEASE_COMMIT: ${{ steps.version.outputs.commit_sha }}
         run: |
           set -euo pipefail
-          MOD_VERSION="$(sed -n 's/^mod_version=//p' gradle.properties | head -n 1)"
-          if [ -z "$MOD_VERSION" ]; then
-            echo "mod_version was not found in gradle.properties"
-            exit 1
-          fi
           echo "tag_name=v${MOD_VERSION}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "release_name=HolikMod ${MOD_VERSION} (build ${GITHUB_RUN_NUMBER})" >> "$GITHUB_OUTPUT"
+          echo "release_commit=${RELEASE_COMMIT}" >> "$GITHUB_OUTPUT"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -74,7 +140,7 @@ jobs:
         with:
           tag_name: ${{ steps.release_meta.outputs.tag_name }}
           name: ${{ steps.release_meta.outputs.release_name }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ steps.release_meta.outputs.release_commit }}
           files: dist/*.jar
           generate_release_notes: true
           fail_on_unmatched_files: true
