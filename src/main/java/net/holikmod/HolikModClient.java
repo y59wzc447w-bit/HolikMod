@@ -3,12 +3,15 @@ package net.holikmod;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.player.Player;
@@ -35,7 +38,23 @@ public final class HolikModClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         WorldRenderEvents.END_MAIN.register(HolikModClient::renderPlayerHealth);
-        ClientTickEvents.END_CLIENT_TICK.register(UpdateManager::flushNotification);
+        HudElementRegistry.addLast(
+                Identifier.fromNamespaceAndPath("holikmod", "event_marker"),
+                EventMarker::renderHud
+        );
+
+        ClientReceiveMessageEvents.GAME.register(
+                (message, overlay) -> EventMarker.handleMessage(message.getString())
+        );
+        ClientReceiveMessageEvents.CHAT.register(
+                (message, signedMessage, sender, params, receptionTimestamp) ->
+                        EventMarker.handleMessage(message.getString())
+        );
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            UpdateManager.flushNotification(client);
+            EventMarker.tick(client);
+        });
         UpdateManager.checkForUpdates();
     }
 
