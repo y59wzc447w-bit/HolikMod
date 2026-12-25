@@ -15,8 +15,15 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.Identifier;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.ReadOnlyScoreInfo;
@@ -47,6 +54,10 @@ public final class HolikModClient implements ClientModInitializer {
                 Identifier.fromNamespaceAndPath("holikmod", "tnt_hud"),
                 TntHud::renderHud
         );
+        HudElementRegistry.addLast(
+                Identifier.fromNamespaceAndPath("holikmod", "keystrokes"),
+                KeystrokesHud::renderHud
+        );
 
         ClientReceiveMessageEvents.GAME.register(
                 (message, overlay) -> EventMarker.handleMessage(message.getString())
@@ -61,6 +72,7 @@ public final class HolikModClient implements ClientModInitializer {
             UpdateManager.flushNotification(client);
             EventMarker.tick(client);
             TntHud.tick(client);
+            KeystrokesHud.tick(client);
         });
         UpdateManager.checkForUpdates();
     }
@@ -94,12 +106,16 @@ public final class HolikModClient implements ClientModInitializer {
 
             Integer health = findServerHealth(scoreboard, target);
             float absorption = Math.max(0.0F, target.getAbsorptionAmount());
-            if ((health == null || health < 0) && absorption <= 0.0F) {
+            String armorLine = getArmorSummary(target);
+            List<StatusLine> effectLines = getEffectLines(target);
+
+            if ((health == null || health < 0) && absorption <= 0.0F
+                    && armorLine.isEmpty() && effectLines.isEmpty()) {
                 continue;
             }
 
             renderOne(matrices, buffers, font, camera, cameraPosition,
-                    target, health, absorption);
+                    target, health, absorption, armorLine, effectLines);
         }
     }
 
@@ -147,10 +163,12 @@ public final class HolikModClient implements ClientModInitializer {
             Vec3 cameraPosition,
             Player target,
             Integer health,
-            float absorption
+            float absorption,
+            String armorLine,
+            List<StatusLine> effectLines
     ) {
         Vec3 relativePosition = target.position()
-                .add(0.0, target.getBbHeight() + 0.42, 0.0)
+                .add(0.0, target.getBbHeight() + 0.55, 0.0)
                 .subtract(cameraPosition);
 
         boolean hasHealth = health != null && health >= 0;
@@ -186,6 +204,40 @@ public final class HolikModClient implements ClientModInitializer {
 
             Matrix4f pose = matrices.last().pose();
             float lineY = 0.0F;
+
+            if (!armorLine.isEmpty()) {
+                float armorX = -font.width(armorLine) / 2.0F;
+                font.drawInBatch(
+                        armorLine,
+                        armorX,
+                        lineY,
+                        0xFFE7E7E7,
+                        true,
+                        pose,
+                        buffers,
+                        Font.DisplayMode.NORMAL,
+                        0x99000000,
+                        LightTexture.FULL_BRIGHT
+                );
+                lineY += font.lineHeight;
+            }
+
+            for (StatusLine effectLine : effectLines) {
+                float effectX = -font.width(effectLine.text()) / 2.0F;
+                font.drawInBatch(
+                        effectLine.text(),
+                        effectX,
+                        lineY,
+                        effectLine.color(),
+                        true,
+                        pose,
+                        buffers,
+                        Font.DisplayMode.NORMAL,
+                        0x99000000,
+                        LightTexture.FULL_BRIGHT
+                );
+                lineY += font.lineHeight;
+            }
 
             if (!absorptionLabel.isEmpty()) {
                 float absorptionX = -font.width(absorptionLabel) / 2.0F;
@@ -255,5 +307,79 @@ public final class HolikModClient implements ClientModInitializer {
         } finally {
             matrices.popPose();
         }
+
+    private static String getArmorSummary(Player target) {
+        StringBuilder summary = new StringBuilder();
+        appendArmor(summary, target.getItemBySlot(EquipmentSlot.HEAD), "Ш");
+        appendArmor(summary, target.getItemBySlot(EquipmentSlot.CHEST), "Н");
+        appendArmor(summary, target.getItemBySlot(EquipmentSlot.LEGS), "П");
+        appendArmor(summary, target.getItemBySlot(EquipmentSlot.FEET), "Б");
+        return summary.toString();
+    }
+
+    private static void appendArmor(StringBuilder summary, ItemStack stack, String slot) {
+        if (stack == null || stack.isEmpty()) {
+            return;
+        }
+
+        if (!summary.isEmpty()) {
+            summary.append("  ");
+        }
+
+        summary.append(slot).append(':');
+        if (stack.isDamageableItem() && stack.getMaxDamage() > 0) {
+            int remaining = Math.max(0, stack.getMaxDamage() - stack.getDamageValue());
+            int percent = Math.round(remaining * 100.0F / stack.getMaxDamage());
+            summary.append(percent).append('%');
+        } else {
+            summary.append("OK");
+        }
+    }
+
+    private static List<StatusLine> getEffectLines(Player target) {
+        List<StatusLine> lines = new ArrayList<>();
+        for (MobEffectInstance effect : target.getActiveEffects()) {
+            if (!effect.showIcon()) {
+                continue;
+            }
+
+            String name = effect.getEffect().value().getDisplayName().getString();
+            String level = toRoman(Math.max(1, effect.getAmplifier() + 1));
+            String duration = formatDuration(effect.getDuration());
+            String text = "◆ " + name + " " + level + " " + duration;
+            int color = 0xFF000000 | (effect.getEffect().value().getColor() & 0x00FFFFFF);
+            lines.add(new StatusLine(text, color));
+        }
+
+        if (lines.size() > 3) {
+            int hiddenCount = lines.size() - 3;
+            lines = new ArrayList<>(lines.subList(0, 3));
+            lines.add(new StatusLine("◆ +" + hiddenCount + " эффектов", 0xFFB8B8B8));
+        }
+        return lines;
+    }
+
+    private static String formatDuration(int ticks) {
+        if (ticks < 0 || ticks == MobEffectInstance.INFINITE_DURATION) {
+            return "∞";
+        }
+
+        int seconds = ticks / 20;
+        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+    }
+
+    private static String toRoman(int level) {
+        return switch (level) {
+            case 1 -> "I";
+            case 2 -> "II";
+            case 3 -> "III";
+            case 4 -> "IV";
+            case 5 -> "V";
+            default -> Integer.toString(level);
+        };
+    }
+
+    private record StatusLine(String text, int color) {
+    }
     }
 }

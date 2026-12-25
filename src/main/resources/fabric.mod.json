@@ -7,6 +7,9 @@
   "authors": ["HolikFake"],
   "license": "MIT",
   "environment": "client",
+  "mixins": [
+    "holikmod.mixins.json"
+  ],
   "entrypoints": {
     "client": [
       "net.holikmod.HolikModClient"
