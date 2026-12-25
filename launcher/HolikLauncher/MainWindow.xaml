@@ -42,11 +42,26 @@
                     BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
                     CornerRadius="12" Padding="12,8">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                    <ComboBox x:Name="AccountModeCombo" SelectedIndex="0"
+                              Width="170" Padding="7,5"
+                              Background="{StaticResource PanelLightBrush}"
+                              Foreground="{StaticResource TextBrush}"
+                              BorderBrush="{StaticResource LineBrush}">
+                        <ComboBoxItem Content="Microsoft" />
+                        <ComboBoxItem Content="Оффлайн-профиль" />
+                    </ComboBox>
+                    <StackPanel Margin="12,0,12,0" VerticalAlignment="Center">
                         <TextBlock Text="АККАУНТ" FontSize="9" Foreground="{StaticResource MutedBrush}"
                                    FontWeight="Bold" />
                         <TextBlock x:Name="AccountText" Text="Не выполнен вход"
                                    FontSize="12" FontWeight="SemiBold" Margin="0,3,0,0" />
+                        <TextBox x:Name="OfflineUsernameBox"
+                                 Width="145" Padding="7,4" Margin="0,3,0,0"
+                                 Visibility="Collapsed"
+                                 Background="{StaticResource PanelLightBrush}"
+                                 Foreground="{StaticResource TextBrush}"
+                                 BorderBrush="{StaticResource LineBrush}"
+                                 ToolTip="Ник: 3–16 латинских букв, цифр или _" />
                     </StackPanel>
                     <Button x:Name="LoginButton" Content="ВОЙТИ MICROSOFT"
                             Style="{StaticResource SecondaryButtonStyle}"
@@ -181,6 +196,10 @@
                                      Background="{StaticResource PanelLightBrush}"
                                      Foreground="{StaticResource AccentBrush}"
                                      BorderThickness="0" />
+                        <Button x:Name="CancelButton" Content="ОТМЕНИТЬ ЗАГРУЗКУ"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Margin="0,10,0,0" Visibility="Collapsed"
+                                IsEnabled="False" Click="Cancel_Click" />
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -193,7 +212,7 @@
                            Foreground="{StaticResource MutedBrush}" FontSize="9"
                            FontWeight="SemiBold"
                            VerticalAlignment="Center" />
-                <TextBlock Text="Требуется лицензия Minecraft Java Edition"
+                <TextBlock Text="Для online-mode=true нужен аккаунт Minecraft Java"
                            Foreground="{StaticResource MutedBrush}" FontSize="10"
                            HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>

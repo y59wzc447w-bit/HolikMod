@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
 using CmlLib.Core.Auth.Microsoft;
@@ -85,17 +86,38 @@ public sealed class LauncherService
         return _session.Username;
     }
 
+    public string SelectOfflineAccount(string username)
+    {
+        var normalized = username.Trim();
+        if (!Regex.IsMatch(normalized, "^[A-Za-z0-9_]{3,16}$", RegexOptions.CultureInvariant))
+        {
+            throw new ArgumentException(
+                "Ник должен содержать от 3 до 16 символов: латинские буквы, цифры или _.",
+                nameof(username));
+        }
+
+        _session = MSession.CreateOfflineSession(normalized);
+        return _session.Username;
+    }
+
+    public void ClearSession()
+    {
+        _session = null;
+    }
+
     public async Task InstallAndLaunchAsync(int ramMb, CancellationToken cancellationToken = default)
     {
         if (_session is null)
-            throw new InvalidOperationException("Сначала войди через аккаунт Microsoft.");
+            throw new InvalidOperationException("Сначала выбери способ входа и аккаунт.");
 
+        cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(Path.Combine(_gameDirectory, "mods"));
 
         StatusChanged?.Invoke("Устанавливаем Minecraft 1.21.11…");
         ProgressChanged?.Invoke(2);
         await _minecraftLauncher.InstallAsync(MinecraftVersion, cancellationToken);
 
+        cancellationToken.ThrowIfCancellationRequested();
         StatusChanged?.Invoke("Устанавливаем Fabric Loader…");
         ProgressChanged?.Invoke(35);
 
@@ -105,8 +127,9 @@ public sealed class LauncherService
         };
         var fabricInstaller = new FabricInstaller(fabricHttp);
         var loaders = await fabricInstaller.GetLoaders(MinecraftVersion);
-        var minimumLoader = new Version(0, 19, 3);
+        cancellationToken.ThrowIfCancellationRequested();
 
+        var minimumLoader = new Version(0, 19, 3);
         var selectedLoader = loaders
             .Where(loader => TryParseVersion(loader.Version ?? string.Empty, out var parsed)
                              && parsed >= minimumLoader)
@@ -131,6 +154,8 @@ public sealed class LauncherService
             loaderVersion,
             _minecraftPath);
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         // Refresh the internal version list after Fabric created its profile.
         await _minecraftLauncher.GetAllVersionsAsync();
 
@@ -138,10 +163,12 @@ public sealed class LauncherService
         ProgressChanged?.Invoke(48);
         await _minecraftLauncher.InstallAsync(_fabricProfileName, cancellationToken);
 
+        cancellationToken.ThrowIfCancellationRequested();
         StatusChanged?.Invoke("Скачиваем HolikMod с GitHub…");
         ProgressChanged?.Invoke(65);
         await InstallLatestHolikModAsync(cancellationToken);
 
+        cancellationToken.ThrowIfCancellationRequested();
         StatusChanged?.Invoke("Устанавливаем Fabric API…");
         ProgressChanged?.Invoke(76);
         await InstallLatestModrinthJarAsync(
@@ -149,6 +176,8 @@ public sealed class LauncherService
             "fabric-api",
             "0.141.6",
             cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Graphene is bundled inside the official HolikMod JAR by Gradle's
         // include(...) dependency, so a separate browser download is not needed.
@@ -167,10 +196,12 @@ public sealed class LauncherService
             VersionType = "HolikLauncher"
         };
 
+        cancellationToken.ThrowIfCancellationRequested();
         var process = await _minecraftLauncher.BuildProcessAsync(
             _fabricProfileName,
             launchOptions);
 
+        cancellationToken.ThrowIfCancellationRequested();
         if (!process.Start())
             throw new InvalidOperationException("Windows не смог запустить процесс Minecraft.");
 
@@ -331,6 +362,8 @@ public sealed class LauncherService
         byte[] bytes,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var safeName = Path.GetFileName(fileName);
         if (!safeName.Equals(fileName, StringComparison.Ordinal)
             || !safeName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
@@ -344,6 +377,7 @@ public sealed class LauncherService
         var temporary = target + ".download";
 
         await File.WriteAllBytesAsync(temporary, bytes, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         File.Move(temporary, target, true);
 
         foreach (var oldFile in Directory.EnumerateFiles(modsDirectory, "*.jar"))
