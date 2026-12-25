@@ -157,8 +157,7 @@ public final class UpdateManager {
         }
 
         Path installedJar = findInstalledJar(container);
-        Path modDirectory = installedJar.getParent();
-        Path updateDirectory = modDirectory.resolve(".holikmod-update");
+        Path updateDirectory = FabricLoader.getInstance().getGameDir().resolve(".holikmod-update");
         Files.createDirectories(updateDirectory);
 
         String assetName = Path.of(requiredString(selectedAsset, "name")).getFileName().toString();
@@ -206,7 +205,7 @@ public final class UpdateManager {
         launchInstaller(updateDirectory, installedJar, finalStagedJar);
         LOGGER.log(System.Logger.Level.INFO,
                 "HolikMod update " + latestTag + " downloaded and scheduled.");
-        PENDING_MESSAGE.set("§aHolikMod: найдено обновление " + latestTag
+        PENDING_MESSAGE.set("HolikMod: найдено обновление " + latestTag
                 + ". Оно установится автоматически после закрытия Minecraft. Запусти игру снова!");
     }
 
