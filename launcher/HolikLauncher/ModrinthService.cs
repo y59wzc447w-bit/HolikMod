@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -544,11 +545,13 @@ public sealed class ModrinthService
 
     private sealed class ManifestData
     {
+        public ManifestData() { }
         public List<InstalledModRecord> Mods { get; set; } = new();
     }
 
     private sealed class InstalledModRecord
     {
+        public InstalledModRecord() { }
         public string ProjectId { get; set; } = "";
         public string Title { get; set; } = "";
         public string FileName { get; set; } = "";
