@@ -29,21 +29,22 @@ jobs:
           gradle-version: "9.2.1"
 
       - name: Build mod
-        run: gradle build --no-daemon
+        run: gradle build --no-daemon -Pbuild_number="${GITHUB_RUN_NUMBER}"
 
       - name: Prepare release JAR
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
+          MOD_VERSION="$(sed -n 's/^mod_version=//p' gradle.properties | head -n 1)"
           mapfile -t jars < <(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | sort)
           if [ "${#jars[@]}" -ne 1 ]; then
             echo "Expected exactly one distributable mod JAR, found ${#jars[@]}:"
             printf '%s\n' "${jars[@]}"
             exit 1
           fi
-          cp "${jars[0]}" dist/
-          echo "Prepared ${jars[0]}"
+          cp "${jars[0]}" "dist/HolikMod-${MOD_VERSION}-build.${GITHUB_RUN_NUMBER}.jar"
+          echo "Prepared dist/HolikMod-${MOD_VERSION}-build.${GITHUB_RUN_NUMBER}.jar"
 
       - name: Create release metadata
         if: github.event_name != 'pull_request'
