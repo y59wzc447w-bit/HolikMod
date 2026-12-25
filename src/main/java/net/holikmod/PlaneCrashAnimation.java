@@ -13,9 +13,10 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.UUID;
 import org.joml.Matrix4f;
 
 import java.util.HashMap;
@@ -25,9 +26,11 @@ import java.util.Map;
 import java.util.Set;
 
 public class PlaneCrashAnimation implements ClientModInitializer {
-    private static final Map<Integer, CrashInstance> ACTIVE_CRASHES = new HashMap<>();
-    private static final Set<Integer> TRIGGERED_ENTITIES = new HashSet<>();
+    private static final Map<UUID, CrashInstance> ACTIVE_CRASHES = new HashMap<>();
+    private static final Set<UUID> TRIGGERED_PLAYERS = new HashSet<>();
     private static final long DURATION_MS = 1200L;
+
+    private ClientLevel trackedLevel;
 
     private static class CrashInstance {
         final Vec3 targetPos;
@@ -45,6 +48,10 @@ public class PlaneCrashAnimation implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         WorldRenderEvents.AFTER_ENTITIES.register(context -> {
             Minecraft mc = Minecraft.getInstance();
+            if (mc.level == null || mc.player == null || mc.gameRenderer == null) {
+                return;
+            }
+
             Vec3 cameraPos = mc.gameRenderer.getMainCamera().position();
             renderPlanes(context.matrices(), cameraPos, context.consumers());
         });
@@ -54,23 +61,44 @@ public class PlaneCrashAnimation implements ClientModInitializer {
         ClientLevel level = mc.level;
         if (level == null || mc.player == null) {
             ACTIVE_CRASHES.clear();
-            TRIGGERED_ENTITIES.clear();
+            TRIGGERED_PLAYERS.clear();
+            trackedLevel = null;
             return;
         }
 
-        for (Entity entity : level.entitiesForRendering()) {
-            if (entity instanceof LivingEntity living && entity != mc.player) {
-                int id = living.getId();
-                if ((living.isDeadOrDying() || living.getHealth() <= 0.0f) && !TRIGGERED_ENTITIES.contains(id)) {
-                    TRIGGERED_ENTITIES.add(id);
-                    ACTIVE_CRASHES.put(id, new CrashInstance(living.position(), System.currentTimeMillis()));
-                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.FIREWORK_ROCKET_LAUNCH, 0.5f, 1.5f));
+        // A new ClientLevel means the player changed server/world. Do not
+        // carry death state or old plane effects into the new session.
+        if (trackedLevel != level) {
+            ACTIVE_CRASHES.clear();
+            TRIGGERED_PLAYERS.clear();
+            trackedLevel = level;
+        }
+
+        // Only remote players trigger this cosmetic effect. Mobs, pets and
+        // other LivingEntity types are deliberately ignored.
+        for (Player player : level.players()) {
+            if (player == mc.player) {
+                continue;
+            }
+
+            UUID playerId = player.getUUID();
+            boolean dead = player.isDeadOrDying() || player.getHealth() <= 0.0f;
+            if (dead) {
+                if (TRIGGERED_PLAYERS.add(playerId)) {
+                    ACTIVE_CRASHES.put(playerId,
+                            new CrashInstance(player.position(), System.currentTimeMillis()));
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(
+                            SoundEvents.FIREWORK_ROCKET_LAUNCH, 0.5f, 1.5f));
                 }
+            } else {
+                // A living player has respawned; allow the next death to
+                // trigger another animation, without relying on reusable entity IDs.
+                TRIGGERED_PLAYERS.remove(playerId);
             }
         }
 
         long now = System.currentTimeMillis();
-        Iterator<Map.Entry<Integer, CrashInstance>> it = ACTIVE_CRASHES.entrySet().iterator();
+        Iterator<Map.Entry<UUID, CrashInstance>> it = ACTIVE_CRASHES.entrySet().iterator();
         while (it.hasNext()) {
             CrashInstance crash = it.next().getValue();
             float t = (now - crash.startTime) / (float) DURATION_MS;
