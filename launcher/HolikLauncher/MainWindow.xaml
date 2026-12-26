@@ -3,20 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="HolikLauncher"
         Icon="HolikLauncher.ico"
-        Width="1030" Height="690"
-        MinWidth="900" MinHeight="620"
+        Width="1080" Height="740"
+        MinWidth="960" MinHeight="660"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BackgroundBrush}"
         Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI"
         ResizeMode="CanResizeWithGrip">
-    <Grid Margin="28">
+    <Grid Margin="24">
         <Grid.RowDefinitions>
-            <RowDefinition Height="64" />
-            <RowDefinition Height="24" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="60" />
             <RowDefinition Height="18" />
-            <RowDefinition Height="30" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="14" />
+            <RowDefinition Height="28" />
         </Grid.RowDefinitions>
 
         <!-- Header -->
@@ -79,7 +79,7 @@
             <!-- Main panel -->
             <Border Grid.Column="0" Background="{StaticResource PanelBrush}"
                     BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                    CornerRadius="22" Padding="30">
+                    CornerRadius="22" Padding="24">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -116,8 +116,9 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,5,0,5">
-                        <TextBlock Text="HOLIKMOD" FontSize="54" FontWeight="Black"
-                                   Foreground="#F4F5F7" />
+                        <TextBlock Text="HOLIKMOD" FontSize="42" FontWeight="Black"
+                                   Foreground="#F4F5F7" TextWrapping="NoWrap"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="460" />
                         <TextBlock Text="PVP HUD  •  EVENT TRACKER  •  TNT RADAR"
                                    FontSize="10" Foreground="#A78BFA" FontWeight="Bold" Margin="2,6,0,0" />
                         <TextBlock Text="Установка выбранной версии Minecraft с выбором Fabric, Forge или NeoForge. HolikMod и Graphene доступны в совместимой Fabric-сборке 1.21.11."
@@ -146,7 +147,7 @@
                                            Foreground="{StaticResource MutedBrush}"
                                            FontWeight="Bold" />
                                 <ComboBox x:Name="GameVersionComboBox"
-                                          Width="112" HorizontalAlignment="Left"
+                                          Width="130" HorizontalAlignment="Left"
                                           Margin="0,7,0,0"
                                           IsEnabled="False"
                                           SelectionChanged="GameVersion_SelectionChanged"
@@ -226,7 +227,7 @@
             <StackPanel Grid.Column="2">
                 <Border Background="{StaticResource PanelBrush}" CornerRadius="18"
                         BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                        Padding="20">
+                        Padding="16">
                     <StackPanel>
                         <TextBlock Text="СБОРКА" FontSize="10" FontWeight="Bold"
                                    Foreground="{StaticResource MutedBrush}" />
@@ -235,7 +236,7 @@
                         <TextBlock Text="Последняя версия с GitHub"
                                    FontSize="12" Foreground="{StaticResource MutedBrush}" />
                         <Border Background="{StaticResource PanelLightBrush}"
-                                CornerRadius="9" Padding="12" Margin="0,18,0,0">
+                                CornerRadius="9" Padding="10" Margin="0,14,0,0">
                             <StackPanel>
                                 <TextBlock Text="В КОМПЛЕКТЕ" FontSize="9"
                                            Foreground="{StaticResource MutedBrush}"
@@ -251,18 +252,18 @@
 
                 <Border Background="{StaticResource PanelBrush}" CornerRadius="18"
                         BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                        Padding="20" Margin="0,16,0,0">
+                        Padding="16" Margin="0,12,0,0">
                     <StackPanel>
                         <TextBlock Text="СТАТУС" FontSize="10" FontWeight="Bold"
                                    Foreground="{StaticResource MutedBrush}" />
                         <TextBlock x:Name="StatusText" Text="Готов к настройке"
                                    FontSize="14" FontWeight="SemiBold"
-                                   TextWrapping="Wrap" Margin="0,12,0,4" />
+                                   TextWrapping="Wrap" Margin="0,9,0,2" />
                         <TextBlock x:Name="ProgressLabel" Text="Ожидание запуска"
                                    FontSize="11" Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" />
                         <ProgressBar x:Name="DownloadProgress" Minimum="0" Maximum="100"
-                                     Height="6" Value="0" Margin="0,16,0,0"
+                                     Height="6" Value="0" Margin="0,12,0,0"
                                      Background="{StaticResource PanelLightBrush}"
                                      Foreground="{StaticResource AccentBrush}"
                                      BorderThickness="0" />
@@ -271,7 +272,7 @@
                                 Margin="0,10,0,0" Visibility="Collapsed"
                                 IsEnabled="False" Click="Cancel_Click" />
                         <Border BorderBrush="{StaticResource LineBrush}"
-                                BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,12,0,0">
+                                BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,9,0,0">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -302,11 +303,21 @@
         <Border Grid.Row="4" BorderBrush="{StaticResource LineBrush}"
                 BorderThickness="0,1,0,0" Padding="0,9,0,0">
             <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <TextBlock Text="HOLIKLAUNCHER  •  WINDOWS X64"
                            Foreground="{StaticResource MutedBrush}" FontSize="9"
-                           FontWeight="SemiBold"
+                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock x:Name="FooterVersionText" Grid.Column="1"
+                           Text="HolikLauncher v0.1.0"
+                           Foreground="{StaticResource MutedBrush}" FontSize="9"
+                           FontWeight="SemiBold" HorizontalAlignment="Center"
                            VerticalAlignment="Center" />
-                <TextBlock Text="Для online-mode=true нужен аккаунт Minecraft Java"
+                <TextBlock Grid.Column="2"
+                           Text="Для online-mode=true нужен аккаунт Minecraft Java"
                            Foreground="{StaticResource MutedBrush}" FontSize="10"
                            HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
