@@ -150,8 +150,10 @@ public partial class MainWindow : Window
         try
         {
             var profileId = _profileStore.ActiveProfile.Id;
+            var skipHolikMod = SkipHolikModCheckBox.IsChecked == true;
             await _launcherService.InstallAndLaunchAsync(
-                ramMb, loaderType, loaderVersion, minecraftVersion, profileId, _installCancellation.Token);
+                ramMb, loaderType, loaderVersion, minecraftVersion, profileId,
+                _installCancellation.Token, skipHolikMod: skipHolikMod);
             StatusText.Text = "Minecraft запущен!";
             ProgressLabel.Text = $"Minecraft {minecraftVersion} · {loaderType} {loaderVersion}";
         }
@@ -506,8 +508,14 @@ public partial class MainWindow : Window
                ?? (comboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
     }
 
+    private void SkipHolikMod_Changed(object sender, RoutedEventArgs e)
+    {
+        UpdateLoaderDescription();
+    }
+
     private void UpdateLoaderDescription()
     {
+        var skipHolikMod = SkipHolikModCheckBox.IsChecked == true;
         var loaderType = (ModLoaderComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
                          ?? "Fabric";
         var minecraftVersion = (GameVersionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
@@ -516,12 +524,14 @@ public partial class MainWindow : Window
                                   && minecraftVersion.Equals("1.21.11", StringComparison.OrdinalIgnoreCase);
 
         ModLoaderNoteText.Text = isHolikModCompatible
-            ? "HolikMod, Fabric API и встроенный Graphene Browser доступны для этой сборки."
+            ? skipHolikMod
+                ? "HolikMod пропущен. Minecraft, Fabric и Fabric API будут установлены без него."
+                : "HolikMod, Fabric API и встроенный Graphene Browser доступны для этой сборки."
             : loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
                 ? $"Чистый Fabric для Minecraft {minecraftVersion}. HolikMod пока доступен только для 1.21.11."
                 : $"{loaderType} для Minecraft {minecraftVersion}. HolikMod пока доступен только на Fabric 1.21.11.";
 
-        PlayButton.Content = isHolikModCompatible
+        PlayButton.Content = isHolikModCompatible && !skipHolikMod
             ? "УСТАНОВИТЬ HOLIKMOD И ИГРАТЬ  →"
             : $"УСТАНОВИТЬ {loaderType.ToUpperInvariant()} И ИГРАТЬ  →";
     }
