@@ -62,7 +62,7 @@ public final class HolikModClient implements ClientModInitializer {
         openHudSettingsKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.holikmod.open_hud_settings",
                 InputConstants.Type.KEYSYM,
-                GLFW.GLFW_KEY_RIGHT_SHIFT,
+                GLFW.GLFW_KEY_F7,
                 category
         ));
         openBrowserKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
@@ -96,10 +96,14 @@ public final class HolikModClient implements ClientModInitializer {
         ClientSendMessageEvents.COMMAND.register(EventMarker::onCommandSent);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (openHudSettingsKey.consumeClick()) {
-                if (client.screen == null) {
-                    client.setScreen(new HudSettingsScreen(null));
-                }
+            if (openHudSettingsKey.consumeClick()
+                    && client.player != null
+                    && client.level != null
+                    && client.screen == null) {
+                // Open the HUD options only during an active world session.
+                // This avoids creating a gameplay screen while Minecraft is loading
+                // or when the player is still on the title screen.
+                client.setScreen(new HudSettingsScreen(null));
             }
             while (openBrowserKey.consumeClick()) {
                 if (!(client.screen instanceof HolikBrowserScreen)) {
