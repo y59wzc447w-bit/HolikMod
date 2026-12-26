@@ -6,11 +6,11 @@
 #endif
 
 #ifndef PublishDir
-  #define PublishDir "artifacts\\HolikLauncher-win-x64"
+  #define PublishDir "artifacts\HolikLauncher-win-x64"
 #endif
 
 #ifndef OutputDir
-  #define OutputDir "artifacts\\installer"
+  #define OutputDir "artifacts\installer"
 #endif
 
 [Setup]
@@ -19,7 +19,7 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={localappdata}\\Programs\\HolikLauncher
+DefaultDirName={localappdata}\Programs\HolikLauncher
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 DisableDirPage=yes
@@ -30,28 +30,28 @@ CloseApplications=yes
 RestartApplications=no
 OutputDir={#OutputDir}
 OutputBaseFilename=HolikLauncher-Setup
-SetupIconFile={#PublishDir}\\HolikLauncher.ico
+SetupIconFile={#PublishDir}\HolikLauncher.ico
 UninstallDisplayName={#MyAppName}
-UninstallDisplayIcon={app}\\HolikLauncher.exe
+UninstallDisplayIcon={app}\HolikLauncher.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-VersionInfoVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}.0
 VersionInfoProductName={#MyAppName}
 VersionInfoCompany={#MyAppPublisher}
 
 [Languages]
-Name: "russian"; MessagesFile: "compiler:Languages\\Russian.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные ярлыки:"; Flags: unchecked
 
 [Files]
-Source: "{#PublishDir}\\HolikLauncher.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishDir}\HolikLauncher.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\\HolikLauncher"; Filename: "{app}\\HolikLauncher.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\\HolikLauncher"; Filename: "{app}\\HolikLauncher.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\HolikLauncher"; Filename: "{app}\HolikLauncher.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\HolikLauncher"; Filename: "{app}\HolikLauncher.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\\HolikLauncher.exe"; Description: "Запустить HolikLauncher"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\HolikLauncher.exe"; Description: "Запустить HolikLauncher"; Flags: nowait postinstall skipifsilent
