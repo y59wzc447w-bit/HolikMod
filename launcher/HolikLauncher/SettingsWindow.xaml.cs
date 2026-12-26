@@ -17,7 +17,14 @@ public partial class SettingsWindow : Window
             RamMb = current.RamMb,
             JavaPath = current.JavaPath,
             FullScreen = current.FullScreen,
-            HolikModBuildTag = current.HolikModBuildTag
+            HolikModBuildTag = current.HolikModBuildTag,
+            AccountMode = current.AccountMode,
+            OfflineUsername = current.OfflineUsername,
+            LastMicrosoftUsername = current.LastMicrosoftUsername,
+            SkipHolikMod = current.SkipHolikMod,
+            SelectedMinecraftVersion = current.SelectedMinecraftVersion,
+            SelectedLoaderType = current.SelectedLoaderType,
+            SelectedLoaderVersion = current.SelectedLoaderVersion
         };
 
         RamComboBox.SelectedItem = RamComboBox.Items
@@ -86,7 +93,14 @@ public partial class SettingsWindow : Window
             RamMb = ramMb,
             JavaPath = javaPath,
             FullScreen = FullScreenCheckBox.IsChecked == true,
-            HolikModBuildTag = Result.HolikModBuildTag
+            HolikModBuildTag = Result.HolikModBuildTag,
+            AccountMode = Result.AccountMode,
+            OfflineUsername = Result.OfflineUsername,
+            LastMicrosoftUsername = Result.LastMicrosoftUsername,
+            SkipHolikMod = Result.SkipHolikMod,
+            SelectedMinecraftVersion = Result.SelectedMinecraftVersion,
+            SelectedLoaderType = Result.SelectedLoaderType,
+            SelectedLoaderVersion = Result.SelectedLoaderVersion
         };
         DialogResult = true;
     }
