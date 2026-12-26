@@ -224,7 +224,9 @@ public sealed class LauncherService
         string minecraftVersion,
         string profileId,
         CancellationToken cancellationToken = default,
-        bool skipHolikMod = false)
+        bool skipHolikMod = false,
+        string? javaPath = null,
+        bool fullScreen = false)
     {
         if (_session is null)
             throw new InvalidOperationException("Сначала выбери способ входа и аккаунт.");
@@ -234,6 +236,18 @@ public sealed class LauncherService
         ValidateProfileId(profileId);
         if (string.IsNullOrWhiteSpace(loaderVersion))
             throw new InvalidOperationException("Выбери версию загрузчика.");
+
+        if (!string.IsNullOrWhiteSpace(javaPath))
+        {
+            javaPath = Path.GetFullPath(javaPath);
+            var javaName = Path.GetFileName(javaPath);
+            if (!File.Exists(javaPath)
+                || (!javaName.Equals("java.exe", StringComparison.OrdinalIgnoreCase)
+                    && !javaName.Equals("javaw.exe", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException("Выбранный путь Java больше не существует или не указывает на java.exe/javaw.exe.");
+            }
+        }
 
         var gameDirectory = GetGameDirectoryForLoader(normalizedLoader, minecraftVersion, profileId);
         var minecraftPath = new MinecraftPath(gameDirectory);
@@ -312,6 +326,7 @@ public sealed class LauncherService
                 gameDirectory,
                 loaderVersion,
                 minecraftVersion,
+                javaPath,
                 cancellationToken);
 
             await minecraftLauncher.GetAllVersionsAsync();
@@ -377,7 +392,8 @@ public sealed class LauncherService
             Session = _session,
             MinimumRamMb = Math.Min(1024, ramMb / 2),
             MaximumRamMb = ramMb,
-            FullScreen = false,
+            JavaPath = javaPath,
+            FullScreen = fullScreen,
             VersionType = $"HolikLauncher-{normalizedLoader}"
         };
 
@@ -420,6 +436,7 @@ public sealed class LauncherService
         string gameDirectory,
         string forgeVersion,
         string minecraftVersion,
+        string? customJavaPath,
         CancellationToken cancellationToken)
     {
         var artifactVersion = $"{minecraftVersion}-{forgeVersion}";
@@ -472,7 +489,9 @@ public sealed class LauncherService
         }
 
         var baseVersion = await launcher.GetVersionAsync(minecraftVersion, cancellationToken);
-        var javaPath = launcher.GetJavaPath(baseVersion) ?? launcher.GetDefaultJavaPath();
+        var javaPath = string.IsNullOrWhiteSpace(customJavaPath)
+            ? launcher.GetJavaPath(baseVersion) ?? launcher.GetDefaultJavaPath()
+            : Path.GetFullPath(customJavaPath);
 
         if (string.IsNullOrWhiteSpace(javaPath) || !File.Exists(javaPath))
         {
