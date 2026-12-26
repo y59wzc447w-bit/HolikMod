@@ -103,23 +103,59 @@
                                    Foreground="#F4F5F7" />
                         <TextBlock Text="PVP HUD  •  EVENT TRACKER  •  TNT RADAR"
                                    FontSize="10" Foreground="#A78BFA" FontWeight="Bold" Margin="2,6,0,0" />
-                        <TextBlock Text="Автоматическая установка Minecraft 1.21.11, Fabric и HolikMod. Браузер Graphene уже встроен в мод."
+                        <TextBlock Text="Установка Minecraft 1.21.11 с выбором Fabric, Forge или NeoForge. HolikMod и Graphene доступны в Fabric-сборке."
                                    FontSize="13" Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" MaxWidth="520" Margin="2,20,0,0" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="2">
                         <Grid Margin="0,0,0,16">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="1.2*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="1.2*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="0.85*" />
+                                <ColumnDefinition Width="12" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="ОБЪЁМ ПАМЯТИ" FontSize="9"
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="ЗАГРУЗЧИК" FontSize="9"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           FontWeight="Bold" />
+                                <ComboBox x:Name="ModLoaderComboBox" SelectedIndex="0"
+                                          Width="142" HorizontalAlignment="Left"
+                                          Margin="0,7,0,0"
+                                          SelectionChanged="ModLoader_SelectionChanged"
+                                          Style="{StaticResource DarkComboBoxStyle}">
+                                    <ComboBoxItem Content="Fabric" Tag="Fabric" />
+                                    <ComboBoxItem Content="Forge" Tag="Forge" />
+                                    <ComboBoxItem Content="NeoForge" Tag="NeoForge" />
+                                </ComboBox>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="ВЕРСИЯ ЗАГРУЗЧИКА" FontSize="9"
+                                           Foreground="{StaticResource MutedBrush}"
+                                           FontWeight="Bold" />
+                                <ComboBox x:Name="ModLoaderVersionComboBox"
+                                          Width="142" HorizontalAlignment="Left"
+                                          Margin="0,7,0,0"
+                                          IsEnabled="False"
+                                          Style="{StaticResource DarkComboBoxStyle}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="ОБЪЁМ RAM" FontSize="9"
                                            Foreground="{StaticResource MutedBrush}"
                                            FontWeight="Bold" />
                                 <ComboBox x:Name="RamComboBox" SelectedIndex="1"
-                                          Width="145" HorizontalAlignment="Left"
+                                          Width="96" HorizontalAlignment="Left"
                                           Margin="0,7,0,0"
                                           Style="{StaticResource DarkComboBoxStyle}">
                                     <ComboBoxItem Content="2 ГБ" Tag="2048" />
@@ -128,14 +164,20 @@
                                     <ComboBoxItem Content="8 ГБ" Tag="8192" />
                                 </ComboBox>
                             </StackPanel>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
+
+                            <StackPanel Grid.Column="6" VerticalAlignment="Bottom">
                                 <TextBlock Text="MINECRAFT JAVA" FontSize="9"
                                            Foreground="{StaticResource MutedBrush}"
                                            FontWeight="Bold" HorizontalAlignment="Right" />
-                                <TextBlock Text="1.21.11  /  FABRIC" FontSize="13"
+                                <TextBlock Text="1.21.11" FontSize="13"
                                            FontWeight="Bold" Margin="0,5,0,0"
                                            HorizontalAlignment="Right" />
                             </StackPanel>
+
+                            <TextBlock x:Name="ModLoaderNoteText" Grid.Row="1" Grid.ColumnSpan="7"
+                                       Text="Загружаем доступные версии…"
+                                       FontSize="10" Foreground="{StaticResource MutedBrush}"
+                                       TextWrapping="Wrap" Margin="0,9,0,0" />
                         </Grid>
 
                         <Grid>
