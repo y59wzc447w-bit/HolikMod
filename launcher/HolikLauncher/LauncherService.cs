@@ -241,6 +241,48 @@ public sealed class LauncherService
 
     }
 
+    public bool IsMinecraftVersionInstalled(string gameDirectory, string minecraftVersion)
+    {
+        ValidateMinecraftVersion(minecraftVersion);
+        if (string.IsNullOrWhiteSpace(gameDirectory))
+            return false;
+
+        var versionDirectory = Path.Combine(gameDirectory, "versions", minecraftVersion);
+        var versionJson = Path.Combine(versionDirectory, minecraftVersion + ".json");
+        var versionJar = Path.Combine(versionDirectory, minecraftVersion + ".jar");
+        return File.Exists(versionJson)
+               && File.Exists(versionJar)
+               && new FileInfo(versionJar).Length > 0;
+    }
+
+    public bool IsHolikModInstalled(string gameDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(gameDirectory))
+            return false;
+
+        var modsDirectory = Path.Combine(gameDirectory, "mods");
+        return Directory.Exists(modsDirectory)
+               && Directory.EnumerateFiles(
+                   modsDirectory, "HolikMod-*.jar", SearchOption.TopDirectoryOnly).Any();
+    }
+
+    public int RemoveHolikMod(string gameDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(gameDirectory))
+            return 0;
+
+        var modsDirectory = Path.Combine(gameDirectory, "mods");
+        if (!Directory.Exists(modsDirectory))
+            return 0;
+
+        var files = Directory.EnumerateFiles(
+            modsDirectory, "HolikMod-*.jar", SearchOption.TopDirectoryOnly).ToList();
+        foreach (var file in files)
+            File.Delete(file);
+
+        return files.Count;
+    }
+
     public async Task<IReadOnlyList<string>> GetLoaderVersionsAsync(
         string loaderType,
         string minecraftVersion,
