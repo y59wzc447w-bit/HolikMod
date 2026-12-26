@@ -65,6 +65,10 @@
                     <Button x:Name="LoginButton" Content="ВОЙТИ MICROSOFT"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Click="Login_Click" />
+                    <Button x:Name="SettingsButton" Content="НАСТРОЙКИ"
+                            Margin="8,0,0,0"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="Settings_Click" />
                 </StackPanel>
             </Border>
         </Grid>
@@ -97,22 +101,6 @@
                                    Margin="0,20,0,4" />
                         <TextBlock Text="Твой Minecraft. Твои настройки. Твой HolikMod."
                                    FontSize="13" Foreground="{StaticResource MutedBrush}" />
-                        <StackPanel Margin="0,14,0,0">
-                            <TextBlock Text="ИГРОВОЙ ПРОФИЛЬ" FontSize="9"
-                                       Foreground="{StaticResource MutedBrush}" FontWeight="Bold" />
-                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                <ComboBox x:Name="ProfileComboBox" Width="170"
-                                          Style="{StaticResource DarkComboBoxStyle}" />
-                                <Button Content="+ СОЗДАТЬ" Margin="8,0,0,0"
-                                        Padding="12,7"
-                                        Style="{StaticResource SecondaryButtonStyle}"
-                                        Click="CreateProfile_Click" />
-                                <Button Content="УДАЛИТЬ" Margin="8,0,0,0"
-                                        Padding="12,7"
-                                        Style="{StaticResource SecondaryButtonStyle}"
-                                        Click="DeleteProfile_Click" />
-                            </StackPanel>
-                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,5,0,5">
@@ -138,8 +126,6 @@
                                 <ColumnDefinition Width="0.95*" />
                                 <ColumnDefinition Width="10" />
                                 <ColumnDefinition Width="1.05*" />
-                                <ColumnDefinition Width="10" />
-                                <ColumnDefinition Width="0.75*" />
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0">
@@ -180,22 +166,7 @@
                                           Style="{StaticResource DarkComboBoxStyle}" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="6">
-                                <TextBlock Text="RAM" FontSize="9"
-                                           Foreground="{StaticResource MutedBrush}"
-                                           FontWeight="Bold" />
-                                <ComboBox x:Name="RamComboBox" SelectedIndex="1"
-                                          Width="76" HorizontalAlignment="Left"
-                                          Margin="0,7,0,0"
-                                          Style="{StaticResource DarkComboBoxStyle}">
-                                    <ComboBoxItem Content="2 ГБ" Tag="2048" />
-                                    <ComboBoxItem Content="4 ГБ" Tag="4096" />
-                                    <ComboBoxItem Content="6 ГБ" Tag="6144" />
-                                    <ComboBoxItem Content="8 ГБ" Tag="8192" />
-                                </ComboBox>
-                            </StackPanel>
-
-                            <TextBlock x:Name="ModLoaderNoteText" Grid.Row="1" Grid.ColumnSpan="7"
+                            <TextBlock x:Name="ModLoaderNoteText" Grid.Row="1" Grid.ColumnSpan="5"
                                        Text="Загружаем доступные версии…"
                                        FontSize="10" Foreground="{StaticResource MutedBrush}"
                                        TextWrapping="Wrap" Margin="0,9,0,0" />
@@ -325,10 +296,6 @@
                            Foreground="{StaticResource MutedBrush}" FontSize="9"
                            FontWeight="SemiBold" HorizontalAlignment="Center"
                            VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2"
-                           Text="Для online-mode=true нужен аккаунт Minecraft Java"
-                           Foreground="{StaticResource MutedBrush}" FontSize="10"
-                           HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
         </Border>
     </Grid>
