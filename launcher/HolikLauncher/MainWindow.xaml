@@ -105,8 +105,9 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,5,0,5">
-                        <TextBlock Text="HOLIKMOD" FontSize="42" FontWeight="Black"
-                                   Foreground="#F4F5F7" TextWrapping="NoWrap"
+                        <TextBlock Text="HOLIKMOD" FontSize="54" FontWeight="Black"
+                                   Foreground="#F4F5F7" CharacterSpacing="80"
+                                   TextWrapping="NoWrap"
                                    TextTrimming="CharacterEllipsis" MaxWidth="460" />
                         <TextBlock Text="PVP HUD  •  EVENT TRACKER  •  TNT RADAR"
                                    FontSize="10" Foreground="#A78BFA" FontWeight="Bold" Margin="2,6,0,0" />
