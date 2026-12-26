@@ -47,6 +47,7 @@ import org.lwjgl.glfw.GLFW;
 public final class HolikModClient implements ClientModInitializer {
     private static final int BAR_SEGMENTS = 10;
     private static KeyMapping openBrowserKey;
+    private static KeyMapping openHudSettingsKey;
     private static GrapheneContext grapheneContext;
     private static final float TEXT_SCALE = 0.025F;
 
@@ -62,6 +63,12 @@ public final class HolikModClient implements ClientModInitializer {
                 "key.holikmod.open_browser",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_F8,
+                category
+        ));
+        openHudSettingsKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.holikmod.open_hud_settings",
+                InputConstants.Type.KEYSYM,
+                GLFW.GLFW_KEY_RIGHT_SHIFT,
                 category
         ));
 
@@ -85,6 +92,18 @@ public final class HolikModClient implements ClientModInitializer {
         ClientSendMessageEvents.COMMAND.register(EventMarker::onCommandSent);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (openHudSettingsKey.consumeClick()) {
+                if (client.player == null || client.level == null) {
+                    continue;
+                }
+
+                if (client.screen == null) {
+                    client.setScreen(new HudSettingsScreen());
+                } else if (client.screen instanceof HudSettingsScreen) {
+                    client.setScreen(null);
+                }
+            }
+
             while (openBrowserKey.consumeClick()) {
                 if (!(client.screen instanceof HolikBrowserScreen)) {
                     client.setScreen(new HolikBrowserScreen(client.screen));

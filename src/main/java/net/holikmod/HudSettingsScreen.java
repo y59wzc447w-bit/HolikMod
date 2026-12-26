@@ -17,7 +17,7 @@ public final class HudSettingsScreen extends Screen {
     private int panelY;
     private int panelWidth;
 
-    public HudSettingsScreen(Screen parent) {
+    public HudSettingsScreen() {
         super(Component.literal("HolikMod HUD"));
     }
 
@@ -43,9 +43,6 @@ public final class HudSettingsScreen extends Screen {
                 "Броня противника", HudConfig::showEnemyArmor, HudConfig::toggleEnemyArmor);
         addToggle(leftX, firstRow + rowGap * 3, columnWidth, buttonHeight,
                 "Эффекты противника", HudConfig::showEnemyEffects, HudConfig::toggleEnemyEffects);
-        addToggle(leftX, firstRow + rowGap * 4, columnWidth, buttonHeight,
-                "Keystrokes + CPS", HudConfig::showKeystrokes, HudConfig::toggleKeystrokes);
-
         addToggle(rightX, firstRow, columnWidth, buttonHeight,
                 "Таймер динамита", HudConfig::showTntHud, HudConfig::toggleTntHud);
         addToggle(rightX, firstRow + rowGap, columnWidth, buttonHeight,
@@ -106,7 +103,7 @@ public final class HudSettingsScreen extends Screen {
                 panelY + PANEL_HEIGHT, 0xFF364453);
 
         graphics.drawCenteredString(font, "HOLIKMOD  •  HUD", width / 2, panelY + 12, 0xFFFFFFFF);
-        graphics.drawCenteredString(font, "F7 — HUD  •  F8 — браузер", width / 2,
+        graphics.drawCenteredString(font, "ПРАВЫЙ SHIFT — HUD  •  F8 — браузер", width / 2,
                 panelY + 30, 0xFF9EADBD);
 
         int rightX = panelX + 16 + (panelWidth - 44) / 2 + 12;
@@ -125,9 +122,7 @@ public final class HudSettingsScreen extends Screen {
     @Override
     public void onClose() {
         HudConfig.save();
-        if (minecraft != null) {
-            minecraft.setScreen(null);
-        }
+        super.onClose();
     }
 
     @Override
