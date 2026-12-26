@@ -347,7 +347,7 @@ public sealed class GameContentManagerService
         if (segments.Any(segment => segment is "." or ".."
                                     || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
             throw new InvalidDataException("Архив содержит небезопасный путь.");
-        return string.Join('/', segments);
+        return string.Join("/", segments);
     }
 
     private static string SafeDestination(string root, string relative)
