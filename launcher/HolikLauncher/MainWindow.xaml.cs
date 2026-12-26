@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private bool _minecraftVersionsLoading;
     private bool _profilesLoading;
     private bool _holikModBuildsLoading;
+    private IReadOnlyList<HolikModBuildInfo> _holikModBuilds = Array.Empty<HolikModBuildInfo>();
     private bool _restoringSettings;
 
     public MainWindow()
@@ -261,7 +262,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RemoveHolikMod_Click(object sender, RoutedEventArgs e)
+    private async void HolikModAction_Click(object sender, RoutedEventArgs e)
     {
         if (_busy)
             return;
@@ -272,14 +273,86 @@ public partial class MainWindow : Window
             || !minecraftVersion.Equals("1.21.11", StringComparison.OrdinalIgnoreCase))
         {
             MessageBox.Show(this,
-                "HolikMod можно удалить только из профиля Fabric для Minecraft 1.21.11.",
-                "Удаление HolikMod",
+                "HolikMod доступен только в профиле Fabric для Minecraft 1.21.11.",
+                "HolikMod",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
             return;
         }
 
-        var answer = MessageBox.Show(this,
+        var gameDirectory = _launcherService.GetGameDirectoryForLoader(
+            loaderType, minecraftVersion, _profileStore.ActiveProfile.Id);
+        if (!_launcherService.IsHolikModInstalled(gameDirectory))
+        {
+            UpdateInstallButtonState();
+            return;
+        }
+
+        var latestBuild = _holikModBuilds.FirstOrDefault();
+        var updateAvailable = _launcherService.IsHolikModUpdateAvailable(gameDirectory, latestBuild);
+        if (updateAvailable && latestBuild is not null)
+        {
+            var answer = MessageBox.Show(this,
+                $"Доступна новая сборка HolikMod: {latestBuild.DisplayName}.\n\n"
+                + "Скачать и заменить установленный HolikMod? Minecraft должен быть закрыт.",
+                "Обновление HolikMod",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+            if (answer != MessageBoxResult.Yes)
+                return;
+
+            _installCancellation = new CancellationTokenSource();
+            SetBusy(true, $"Обновляем HolikMod до {latestBuild.DisplayName}…", allowCancel: true);
+            DownloadProgress.Value = 0;
+            try
+            {
+                await _launcherService.UpdateHolikModToLatestAsync(
+                    gameDirectory, _installCancellation.Token);
+
+                SkipHolikModCheckBox.IsChecked = false;
+                SavePersistentUiState();
+
+                var latestIndex = HolikModBuildComboBox.Items
+                    .Cast<ComboBoxItem>()
+                    .ToList()
+                    .FindIndex(item => string.Equals(
+                        item.Tag?.ToString(), latestBuild.TagName, StringComparison.OrdinalIgnoreCase));
+                if (latestIndex >= 0)
+                    HolikModBuildComboBox.SelectedIndex = latestIndex;
+
+                _settingsStore.Current.HolikModBuildTag = latestBuild.TagName;
+                _settingsStore.Save(_settingsStore.Current);
+                HolikModBuildInfoText.Text = $"Установлена последняя сборка: {latestBuild.DisplayName}.";
+                StatusText.Text = "HolikMod обновлён";
+                ProgressLabel.Text = "Новая версия установлена. Запусти Minecraft.";
+            }
+            catch (OperationCanceledException)
+            {
+                StatusText.Text = "Обновление HolikMod отменено";
+                ProgressLabel.Text = "Можно повторить обновление.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this,
+                    "Не удалось обновить HolikMod. Проверь подключение и закрой Minecraft.\n\n" + ex.Message,
+                    "Ошибка обновления HolikMod",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                StatusText.Text = "Не удалось обновить HolikMod";
+                ProgressLabel.Text = "Старая сборка сохранена, если загрузка не завершилась.";
+            }
+            finally
+            {
+                _installCancellation.Dispose();
+                _installCancellation = null;
+                SetBusy(false);
+                UpdateInstallButtonState();
+            }
+
+            return;
+        }
+
+        var removeAnswer = MessageBox.Show(this,
             "Удалить только файлы HolikMod из выбранного профиля?\n\n"
             + "Minecraft, Fabric API, Graphene и остальные моды останутся на месте. "
             + "Автоматическая установка HolikMod будет отключена. "
@@ -287,13 +360,11 @@ public partial class MainWindow : Window
             "Удалить HolikMod",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.Yes)
+        if (removeAnswer != MessageBoxResult.Yes)
             return;
 
         try
         {
-            var gameDirectory = _launcherService.GetGameDirectoryForLoader(
-                loaderType, minecraftVersion, _profileStore.ActiveProfile.Id);
             var removedCount = _launcherService.RemoveHolikMod(gameDirectory);
 
             SkipHolikModCheckBox.IsChecked = true;
@@ -693,13 +764,25 @@ public partial class MainWindow : Window
                 ? "УСТАНОВИТЬ HOLIKMOD И ИГРАТЬ  →"
                 : $"УСТАНОВИТЬ {loaderType.ToUpperInvariant()} И ИГРАТЬ  →";
 
-        RemoveHolikModButton.Visibility = holikModInstalled
+        var latestBuild = _holikModBuilds.FirstOrDefault();
+        var updateAvailable = holikModInstalled
+                              && _launcherService.IsHolikModUpdateAvailable(gameDirectory, latestBuild);
+
+        HolikModActionButton.Visibility = holikModInstalled
             ? Visibility.Visible
             : Visibility.Collapsed;
-        RemoveHolikModButton.IsEnabled = !_busy && holikModInstalled;
+        HolikModActionButton.Content = updateAvailable
+            ? "ОБНОВИТЬ HOLIKMOD"
+            : "УДАЛИТЬ HOLIKMOD";
+        HolikModActionButton.IsEnabled = !_busy && holikModInstalled;
+        HolikModActionButton.ToolTip = updateAvailable && latestBuild is not null
+            ? $"Доступна новая сборка: {latestBuild.DisplayName}"
+            : "Удалить только HolikMod, не затрагивая остальные моды.";
 
-        if (compatibleWithHolikMod && holikModInstalled)
-            HolikModBuildInfoText.Text = "HolikMod установлен. Его можно удалить отдельной кнопкой.";
+        if (compatibleWithHolikMod && updateAvailable && latestBuild is not null)
+            HolikModBuildInfoText.Text = $"Доступно обновление HolikMod: {latestBuild.DisplayName}.";
+        else if (compatibleWithHolikMod && holikModInstalled)
+            HolikModBuildInfoText.Text = "HolikMod установлен. Доступно удаление.";
     }
 
     private void UpdateHolikModBuildControls()
@@ -726,6 +809,7 @@ public partial class MainWindow : Window
         try
         {
             var builds = await _launcherService.GetHolikModBuildsAsync();
+            _holikModBuilds = builds;
             foreach (var build in builds)
             {
                 HolikModBuildComboBox.Items.Add(new ComboBoxItem
