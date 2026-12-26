@@ -8,6 +8,13 @@
         Background="{StaticResource BackgroundBrush}"
         Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI">
+    <Window.Resources>
+        <!-- DataTemplate labels get an explicit light foreground for the dark theme. -->
+        <Style TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+    </Window.Resources>
+
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="58" />
@@ -114,7 +121,8 @@
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Title}"
-                                                                   FontSize="15" FontWeight="Bold" />
+                                                                   FontSize="15" FontWeight="Bold"
+                                                                   Foreground="{StaticResource TextBrush}" />
                                                         <TextBlock Text="{Binding AuthorAndDownloads}"
                                                                    FontSize="10"
                                                                    Foreground="{StaticResource MutedBrush}"
@@ -176,6 +184,7 @@
                                 <TextBlock x:Name="InstalledCountText"
                                            Text="Моды из папки mods"
                                            FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextBrush}"
                                            VerticalAlignment="Center" />
                                 <Button HorizontalAlignment="Right"
                                         Content="ОБНОВИТЬ СПИСОК"
@@ -204,7 +213,8 @@
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding DisplayName}"
-                                                                   FontSize="14" FontWeight="Bold" />
+                                                                   FontSize="14" FontWeight="Bold"
+                                                                   Foreground="{StaticResource TextBrush}" />
                                                         <TextBlock Text="{Binding FileName}"
                                                                    FontSize="10"
                                                                    Foreground="{StaticResource MutedBrush}"
