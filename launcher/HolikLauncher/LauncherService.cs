@@ -11,6 +11,9 @@ using CmlLib.Core;
 using CmlLib.Core.Auth;
 using CmlLib.Core.Auth.Microsoft;
 using CmlLib.Core.ModLoaders.FabricMC;
+using CmlLib.Core.Installer.NeoForge;
+using CmlLib.Core.Installer.NeoForge.Installers;
+using CmlLib.Core.Installers;
 using CmlLib.Core.ProcessBuilder;
 
 namespace HolikLauncher;
@@ -20,14 +23,14 @@ public sealed class LauncherService
     private const string MinecraftVersion = "1.21.11";
     private const string HolikModReleasesApi =
         "https://api.github.com/repos/y59wzc447w-bit/HolikMod/releases/latest";
+    private const string ForgeMavenMetadata =
+        "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml";
+    private const string NeoForgeVersionsApi =
+        "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
 
     private readonly string _rootDirectory;
-    private readonly string _gameDirectory;
-    private readonly MinecraftPath _minecraftPath;
-    private readonly MinecraftLauncher _minecraftLauncher;
     private readonly HttpClient _httpClient;
     private MSession? _session;
-    private string? _fabricProfileName;
 
     public event Action<string>? StatusChanged;
     public event Action<double>? ProgressChanged;
@@ -40,11 +43,7 @@ public sealed class LauncherService
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "HolikLauncher");
 
-        _gameDirectory = Path.Combine(_rootDirectory, "game");
         Directory.CreateDirectory(_rootDirectory);
-
-        _minecraftPath = new MinecraftPath(_gameDirectory);
-        _minecraftLauncher = new MinecraftLauncher(_minecraftPath);
 
         _httpClient = new HttpClient
         {
@@ -54,21 +53,7 @@ public sealed class LauncherService
         _httpClient.DefaultRequestHeaders.Accept.Add(
             new MediaTypeWithQualityHeaderValue("application/json"));
 
-        _minecraftLauncher.FileProgressChanged += (_, args) =>
-        {
-            if (args.TotalTasks > 0)
-            {
-                var percent = 100.0 * args.ProgressedTasks / args.TotalTasks;
-                ProgressChanged?.Invoke(Math.Clamp(percent, 0, 100));
-            }
 
-            StatusChanged?.Invoke($"Загрузка: {args.Name}");
-        };
-
-        _minecraftLauncher.ByteProgressChanged += (_, args) =>
-        {
-            ProgressChanged?.Invoke(Math.Clamp(args.ToRatio() * 100.0, 0, 100));
-        };
     }
 
     public async Task<string> LoginAsync()
@@ -105,86 +90,213 @@ public sealed class LauncherService
         _session = null;
     }
 
-    public async Task InstallAndLaunchAsync(int ramMb, CancellationToken cancellationToken = default)
+    public string GetGameDirectoryForLoader(string loaderType)
+    {
+        return NormalizeLoader(loaderType) switch
+        {
+            "Fabric" => Path.Combine(_rootDirectory, "game"),
+            "Forge" => Path.Combine(_rootDirectory, "game-forge"),
+            "NeoForge" => Path.Combine(_rootDirectory, "game-neoforge"),
+            _ => throw new ArgumentOutOfRangeException(nameof(loaderType))
+        };
+    }
+
+    public async Task<IReadOnlyList<string>> GetLoaderVersionsAsync(
+        string loaderType,
+        CancellationToken cancellationToken = default)
+    {
+        var normalized = NormalizeLoader(loaderType);
+
+        if (normalized == "Fabric")
+        {
+            using var fabricHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+            var installer = new FabricInstaller(fabricHttp);
+            var loaders = await installer.GetLoaders(MinecraftVersion);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var versions = loaders
+                .Select(loader => loader.Version)
+                .Where(version => !string.IsNullOrWhiteSpace(version))
+                .Cast<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(version => TryParseVersion(version, out _))
+                .OrderByDescending(version => ParseNumericVersion(version))
+                .ToList();
+
+            if (versions.Count == 0)
+                throw new InvalidOperationException("Fabric Meta API не вернул версии Fabric Loader для Minecraft 1.21.11.");
+
+            return versions;
+        }
+
+        if (normalized == "Forge")
+        {
+            var xml = await _httpClient.GetStringAsync(ForgeMavenMetadata, cancellationToken);
+            var document = XDocument.Parse(xml);
+            var prefix = MinecraftVersion + "-";
+
+            var versions = document.Descendants("version")
+                .Select(node => node.Value.Trim())
+                .Where(version => version.StartsWith(prefix, StringComparison.Ordinal))
+                .Select(version => version[prefix.Length..])
+                .Where(version => TryParseVersion(version, out _))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(version => ParseNumericVersion(version))
+                .ToList();
+
+            if (versions.Count == 0)
+                throw new InvalidOperationException("На официальном Maven Forge не найдены сборки для Minecraft 1.21.11.");
+
+            return versions;
+        }
+
+        var launcher = CreateMinecraftLauncher(GetGameDirectoryForLoader(normalized));
+        var neoForgeInstaller = new NeoForgeInstaller(launcher);
+        var neoForgeVersions = await neoForgeInstaller.GetForgeVersions(MinecraftVersion);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var neoVersions = neoForgeVersions
+            .Select(version => version.VersionName)
+            .Where(version => !string.IsNullOrWhiteSpace(version))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (neoVersions.Count == 0)
+            throw new InvalidOperationException("Официальный Maven NeoForge не вернул версии для Minecraft 1.21.11.");
+
+        return neoVersions;
+    }
+
+    public async Task InstallAndLaunchAsync(
+        int ramMb,
+        string loaderType,
+        string loaderVersion,
+        CancellationToken cancellationToken = default)
     {
         if (_session is null)
             throw new InvalidOperationException("Сначала выбери способ входа и аккаунт.");
 
-        cancellationToken.ThrowIfCancellationRequested();
-        Directory.CreateDirectory(Path.Combine(_gameDirectory, "mods"));
+        var normalizedLoader = NormalizeLoader(loaderType);
+        if (string.IsNullOrWhiteSpace(loaderVersion))
+            throw new InvalidOperationException("Выбери версию загрузчика.");
 
-        StatusChanged?.Invoke("Устанавливаем Minecraft 1.21.11…");
+        var gameDirectory = GetGameDirectoryForLoader(normalizedLoader);
+        var minecraftPath = new MinecraftPath(gameDirectory);
+        var minecraftLauncher = CreateMinecraftLauncher(gameDirectory);
+        Directory.CreateDirectory(Path.Combine(gameDirectory, "mods"));
+
+        cancellationToken.ThrowIfCancellationRequested();
+        StatusChanged?.Invoke($"Устанавливаем Minecraft {MinecraftVersion}…");
         ProgressChanged?.Invoke(2);
-        await _minecraftLauncher.InstallAsync(MinecraftVersion, cancellationToken);
+        await minecraftLauncher.InstallAsync(MinecraftVersion, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        StatusChanged?.Invoke("Устанавливаем Fabric Loader…");
-        ProgressChanged?.Invoke(35);
+        string profileName;
 
-        using var fabricHttp = new HttpClient
+        if (normalizedLoader == "Fabric")
         {
-            Timeout = TimeSpan.FromMinutes(2)
-        };
-        var fabricInstaller = new FabricInstaller(fabricHttp);
-        var loaders = await fabricInstaller.GetLoaders(MinecraftVersion);
-        cancellationToken.ThrowIfCancellationRequested();
+            StatusChanged?.Invoke($"Устанавливаем Fabric Loader {loaderVersion}…");
+            ProgressChanged?.Invoke(35);
 
-        var minimumLoader = new Version(0, 19, 3);
-        var selectedLoader = loaders
-            .Where(loader => TryParseVersion(loader.Version ?? string.Empty, out var parsed)
-                             && parsed >= minimumLoader)
-            .OrderByDescending(loader =>
+            using var fabricHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+            var fabricInstaller = new FabricInstaller(fabricHttp);
+            var available = await fabricInstaller.GetLoaders(MinecraftVersion);
+            var selected = available.FirstOrDefault(item =>
+                string.Equals(item.Version, loaderVersion, StringComparison.OrdinalIgnoreCase));
+
+            if (selected is null)
+                throw new InvalidOperationException($"Fabric Loader {loaderVersion} больше не доступен для Minecraft {MinecraftVersion}.");
+
+            profileName = await fabricInstaller.Install(MinecraftVersion, loaderVersion, minecraftPath);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            await minecraftLauncher.GetAllVersionsAsync();
+            StatusChanged?.Invoke("Проверяем библиотеки Fabric и Java…");
+            ProgressChanged?.Invoke(48);
+            await minecraftLauncher.InstallAsync(profileName, cancellationToken);
+
+            StatusChanged?.Invoke("Скачиваем HolikMod с GitHub…");
+            ProgressChanged?.Invoke(65);
+            await InstallLatestHolikModAsync(gameDirectory, cancellationToken);
+
+            StatusChanged?.Invoke("Устанавливаем Fabric API…");
+            ProgressChanged?.Invoke(76);
+            await InstallLatestModrinthJarAsync(
+                gameDirectory,
+                "fabric-api",
+                "fabric-api",
+                "0.141.6",
+                cancellationToken);
+
+            StatusChanged?.Invoke("Проверяем встроенный браузер Graphene…");
+            ProgressChanged?.Invoke(88);
+        }
+        else if (normalizedLoader == "Forge")
+        {
+            StatusChanged?.Invoke($"Устанавливаем Minecraft Forge {loaderVersion}…");
+            ProgressChanged?.Invoke(35);
+            profileName = await InstallForgeAsync(
+                minecraftLauncher,
+                gameDirectory,
+                loaderVersion,
+                cancellationToken);
+
+            await minecraftLauncher.GetAllVersionsAsync();
+            StatusChanged?.Invoke("Проверяем библиотеки Forge…");
+            ProgressChanged?.Invoke(76);
+            await minecraftLauncher.InstallAsync(profileName, cancellationToken);
+
+            StatusChanged?.Invoke("Forge установлен. HolikMod пока совместим только с Fabric.");
+            ProgressChanged?.Invoke(88);
+        }
+        else
+        {
+            StatusChanged?.Invoke($"Устанавливаем NeoForge {loaderVersion}…");
+            ProgressChanged?.Invoke(35);
+
+            var neoForgeInstaller = new NeoForgeInstaller(minecraftLauncher);
+            var available = await neoForgeInstaller.GetForgeVersions(MinecraftVersion);
+            if (!available.Any(item =>
+                    string.Equals(item.VersionName, loaderVersion, StringComparison.OrdinalIgnoreCase)))
             {
-                TryParseVersion(loader.Version ?? string.Empty, out var parsed);
-                return parsed;
-            })
-            .FirstOrDefault();
+                throw new InvalidOperationException($"NeoForge {loaderVersion} больше не доступен для Minecraft {MinecraftVersion}.");
+            }
 
-        if (selectedLoader is null)
-        {
-            throw new InvalidOperationException(
-                "Для Minecraft 1.21.11 не найден Fabric Loader 0.19.3 или новее.");
+            var fileProgress = new Progress<InstallerProgressChangedEventArgs>(args =>
+            {
+                if (args.TotalTasks > 0)
+                {
+                    ProgressChanged?.Invoke(
+                        Math.Clamp(35 + 40.0 * args.ProgressedTasks / args.TotalTasks, 35, 75));
+                }
+
+                StatusChanged?.Invoke($"NeoForge: {args.Name}");
+            });
+            var byteProgress = new Progress<ByteProgress>(args =>
+                ProgressChanged?.Invoke(Math.Clamp(35 + args.ToRatio() * 40.0, 35, 75)));
+
+            profileName = await neoForgeInstaller.Install(
+                MinecraftVersion,
+                loaderVersion,
+                new NeoForgeInstallOptions
+                {
+                    FileProgress = fileProgress,
+                    ByteProgress = byteProgress,
+                    CancellationToken = cancellationToken
+                });
+
+            cancellationToken.ThrowIfCancellationRequested();
+            await minecraftLauncher.GetAllVersionsAsync();
+            StatusChanged?.Invoke("Проверяем библиотеки NeoForge…");
+            ProgressChanged?.Invoke(80);
+            await minecraftLauncher.InstallAsync(profileName, cancellationToken);
+
+            StatusChanged?.Invoke("NeoForge установлен. HolikMod пока совместим только с Fabric.");
+            ProgressChanged?.Invoke(88);
         }
 
-        var loaderVersion = selectedLoader.Version
-            ?? throw new InvalidOperationException("Fabric вернул пустую версию загрузчика.");
-
-        _fabricProfileName = await fabricInstaller.Install(
-            MinecraftVersion,
-            loaderVersion,
-            _minecraftPath);
-
         cancellationToken.ThrowIfCancellationRequested();
-
-        // Refresh the internal version list after Fabric created its profile.
-        await _minecraftLauncher.GetAllVersionsAsync();
-
-        StatusChanged?.Invoke("Проверяем библиотеки Fabric и Java…");
-        ProgressChanged?.Invoke(48);
-        await _minecraftLauncher.InstallAsync(_fabricProfileName, cancellationToken);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        StatusChanged?.Invoke("Скачиваем HolikMod с GitHub…");
-        ProgressChanged?.Invoke(65);
-        await InstallLatestHolikModAsync(cancellationToken);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        StatusChanged?.Invoke("Устанавливаем Fabric API…");
-        ProgressChanged?.Invoke(76);
-        await InstallLatestModrinthJarAsync(
-            "fabric-api",
-            "fabric-api",
-            "0.141.6",
-            cancellationToken);
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        // Graphene is bundled inside the official HolikMod JAR by Gradle's
-        // include(...) dependency, so a separate browser download is not needed.
-        StatusChanged?.Invoke("Проверяем встроенный браузер Graphene…");
-        ProgressChanged?.Invoke(88);
-
-        StatusChanged?.Invoke("Запускаем HolikMod…");
+        StatusChanged?.Invoke($"Запускаем Minecraft {MinecraftVersion} ({normalizedLoader})…");
         ProgressChanged?.Invoke(96);
 
         var launchOptions = new MLaunchOption
@@ -193,13 +305,13 @@ public sealed class LauncherService
             MinimumRamMb = Math.Min(1024, ramMb / 2),
             MaximumRamMb = ramMb,
             FullScreen = false,
-            VersionType = "HolikLauncher"
+            VersionType = $"HolikLauncher-{normalizedLoader}"
         };
 
-        cancellationToken.ThrowIfCancellationRequested();
-        var process = await _minecraftLauncher.BuildProcessAsync(
-            _fabricProfileName,
-            launchOptions);
+        var process = await minecraftLauncher.BuildProcessAsync(
+            profileName,
+            launchOptions,
+            cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
         if (!process.Start())
@@ -209,7 +321,166 @@ public sealed class LauncherService
         StatusChanged?.Invoke("Minecraft запущен!");
     }
 
-    private async Task InstallLatestHolikModAsync(CancellationToken cancellationToken)
+    private MinecraftLauncher CreateMinecraftLauncher(string gameDirectory)
+    {
+        var launcher = new MinecraftLauncher(new MinecraftPath(gameDirectory));
+
+        launcher.FileProgressChanged += (_, args) =>
+        {
+            if (args.TotalTasks > 0)
+            {
+                var percent = 100.0 * args.ProgressedTasks / args.TotalTasks;
+                ProgressChanged?.Invoke(Math.Clamp(percent, 0, 100));
+            }
+
+            StatusChanged?.Invoke($"Загрузка: {args.Name}");
+        };
+
+        launcher.ByteProgressChanged += (_, args) =>
+            ProgressChanged?.Invoke(Math.Clamp(args.ToRatio() * 100.0, 0, 100));
+
+        return launcher;
+    }
+
+    private async Task<string> InstallForgeAsync(
+        MinecraftLauncher launcher,
+        string gameDirectory,
+        string forgeVersion,
+        CancellationToken cancellationToken)
+    {
+        var artifactVersion = $"{MinecraftVersion}-{forgeVersion}";
+        var downloadUri = new Uri(
+            $"https://maven.minecraftforge.net/net/minecraftforge/forge/{artifactVersion}/forge-{artifactVersion}-installer.jar");
+
+        var installerDirectory = Path.Combine(_rootDirectory, "installers");
+        Directory.CreateDirectory(installerDirectory);
+        var installerPath = Path.Combine(installerDirectory, $"forge-{artifactVersion}-installer.jar");
+        var temporaryPath = installerPath + ".download";
+
+        using (var response = await _httpClient.GetAsync(
+                   downloadUri,
+                   HttpCompletionOption.ResponseHeadersRead,
+                   cancellationToken))
+        {
+            response.EnsureSuccessStatusCode();
+
+            var finalUri = response.RequestMessage?.RequestUri;
+            if (finalUri is null
+                || finalUri.Scheme != Uri.UriSchemeHttps
+                || !finalUri.Host.Equals("maven.minecraftforge.net", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("Ссылка на установщик Forge не прошла проверку домена.");
+            }
+
+            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+            await using var destination = new FileStream(
+                temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None,
+                81920, useAsync: true);
+            await source.CopyToAsync(destination, cancellationToken);
+            await destination.FlushAsync(cancellationToken);
+        }
+
+        try
+        {
+            using (var archive = new ZipArchive(File.OpenRead(temporaryPath), ZipArchiveMode.Read))
+            {
+                if (!archive.Entries.Any(entry =>
+                        entry.FullName.Equals("META-INF/MANIFEST.MF", StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("Скачанный установщик Forge не является корректным JAR.");
+            }
+
+            File.Move(temporaryPath, installerPath, true);
+        }
+        catch
+        {
+            try { File.Delete(temporaryPath); } catch { }
+            throw;
+        }
+
+        var baseVersion = await launcher.GetVersionAsync(MinecraftVersion, cancellationToken);
+        var javaPath = launcher.GetJavaPath(baseVersion) ?? launcher.GetDefaultJavaPath();
+
+        if (string.IsNullOrWhiteSpace(javaPath) || !File.Exists(javaPath))
+        {
+            throw new InvalidOperationException(
+                "Не удалось найти Java 21 для установщика Forge. Сначала установи Java 21 и повтори запуск.");
+        }
+
+        if (Path.GetFileName(javaPath).Equals("javaw.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var consoleJava = Path.Combine(Path.GetDirectoryName(javaPath)!, "java.exe");
+            if (File.Exists(consoleJava))
+                javaPath = consoleJava;
+        }
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = javaPath,
+            WorkingDirectory = gameDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("-jar");
+        startInfo.ArgumentList.Add(installerPath);
+        startInfo.ArgumentList.Add("--installClient");
+        startInfo.ArgumentList.Add(gameDirectory);
+
+        using var process = new Process { StartInfo = startInfo };
+        if (!process.Start())
+            throw new InvalidOperationException("Не удалось запустить официальный установщик Forge.");
+
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            throw;
+        }
+
+        var output = await stdoutTask;
+        var error = await stderrTask;
+        if (process.ExitCode != 0)
+        {
+            var details = string.IsNullOrWhiteSpace(error) ? output : error;
+            if (details.Length > 3000)
+                details = details[^3000..];
+
+            throw new InvalidOperationException(
+                $"Установщик Forge завершился с кодом {process.ExitCode}.\n{details}");
+        }
+
+        return $"{MinecraftVersion}-forge-{forgeVersion}";
+    }
+
+    private static string NormalizeLoader(string loaderType)
+    {
+        if (loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase))
+            return "Fabric";
+        if (loaderType.Equals("Forge", StringComparison.OrdinalIgnoreCase))
+            return "Forge";
+        if (loaderType.Equals("NeoForge", StringComparison.OrdinalIgnoreCase)
+            || loaderType.Equals("Neo Forge", StringComparison.OrdinalIgnoreCase))
+            return "NeoForge";
+
+        throw new ArgumentException("Неизвестный загрузчик Minecraft.", nameof(loaderType));
+    }
+
+    private static Version ParseNumericVersion(string value)
+    {
+        var numeric = value.Split('-', '+')[0];
+        return Version.TryParse(numeric, out var parsed)
+            ? parsed
+            : new Version(0, 0, 0);
+    }
+
+    private async Task InstallLatestHolikModAsync(string gameDirectory, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, HolikModReleasesApi);
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
@@ -295,10 +566,11 @@ public sealed class LauncherService
             }
         }
 
-        await SaveManagedJarAsync("HolikMod-", fileName, bytes, cancellationToken);
+        await SaveManagedJarAsync(gameDirectory, "HolikMod-", fileName, bytes, cancellationToken);
     }
 
     private async Task InstallLatestModrinthJarAsync(
+        string gameDirectory,
         string projectSlug,
         string managedPrefix,
         string minimumVersion,
@@ -353,10 +625,11 @@ public sealed class LauncherService
                 VerifyHash(bytes, SHA1.HashData(bytes), sha1, projectSlug);
         }
 
-        await SaveManagedJarAsync(managedPrefix, selectedFile.Filename, bytes, cancellationToken);
+        await SaveManagedJarAsync(gameDirectory, managedPrefix, selectedFile.Filename, bytes, cancellationToken);
     }
 
     private async Task SaveManagedJarAsync(
+        string gameDirectory,
         string managedPrefix,
         string fileName,
         byte[] bytes,
@@ -371,7 +644,7 @@ public sealed class LauncherService
             throw new InvalidDataException("Сервер вернул недопустимое имя файла мода.");
         }
 
-        var modsDirectory = Path.Combine(_gameDirectory, "mods");
+        var modsDirectory = Path.Combine(gameDirectory, "mods");
         Directory.CreateDirectory(modsDirectory);
         var target = Path.Combine(modsDirectory, safeName);
         var temporary = target + ".download";
