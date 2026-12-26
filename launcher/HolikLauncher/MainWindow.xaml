@@ -187,7 +187,9 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="8" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="8" />
                                 <ColumnDefinition Width="Auto" />
@@ -198,12 +200,20 @@
                                     FontSize="14" Padding="20,16"
                                     IsEnabled="False"
                                     Click="Play_Click" />
-                            <Button Grid.Column="2"
+                            <Button x:Name="RemoveHolikModButton"
+                                    Grid.Column="2"
+                                    Content="УДАЛИТЬ HOLIKMOD"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="12,16"
+                                    Visibility="Collapsed"
+                                    IsEnabled="False"
+                                    Click="RemoveHolikMod_Click" />
+                            <Button Grid.Column="4"
                                     Content="МОДЫ"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Padding="14,16"
                                     Click="Modrinth_Click" />
-                            <Button Grid.Column="4"
+                            <Button Grid.Column="6"
                                     Content="КОНТЕНТ"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Padding="14,16"
