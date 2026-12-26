@@ -104,7 +104,7 @@
                                    Foreground="#F4F5F7" />
                         <TextBlock Text="PVP HUD  •  EVENT TRACKER  •  TNT RADAR"
                                    FontSize="10" Foreground="#A78BFA" FontWeight="Bold" Margin="2,6,0,0" />
-                        <TextBlock Text="Установка Minecraft 1.21.11 с выбором Fabric, Forge или NeoForge. HolikMod и Graphene доступны в Fabric-сборке."
+                        <TextBlock Text="Установка выбранной версии Minecraft с выбором Fabric, Forge или NeoForge. HolikMod и Graphene доступны в совместимой Fabric-сборке 1.21.11."
                                    FontSize="13" Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" MaxWidth="520" Margin="2,20,0,0" />
                     </StackPanel>

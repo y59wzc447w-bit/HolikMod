@@ -226,7 +226,7 @@ public partial class MainWindow : Window
         {
             ModLoaderNoteText.Text = "Не удалось получить версии Minecraft.";
             MessageBox.Show(this,
-                "Не удалось загрузить список версий Minecraft с серверов Mojang. Проверь интернет и повтори попытку.\\n\\n"
+                "Не удалось загрузить список версий Minecraft с серверов Mojang. Проверь интернет и повтори попытку.\n\n"
                 + ex.Message,
                 "Версии Minecraft",
                 MessageBoxButton.OK,
