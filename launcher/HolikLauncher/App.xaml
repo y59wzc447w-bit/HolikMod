@@ -228,5 +228,12 @@
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="ItemContainerStyle" Value="{StaticResource DarkTabItemStyle}" />
         </Style>
+
+        <!-- Explicit ComboBoxItem/TabItem elements do not inherit ItemContainerStyle.
+             These implicit styles apply the dark theme to both explicit and generated items. -->
+        <Style TargetType="{x:Type ComboBoxItem}"
+               BasedOn="{StaticResource DarkComboBoxItemStyle}" />
+        <Style TargetType="{x:Type TabItem}"
+               BasedOn="{StaticResource DarkTabItemStyle}" />
     </Application.Resources>
 </Application>
