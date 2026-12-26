@@ -26,7 +26,9 @@ public sealed class LauncherService
     private const string MinecraftVersionManifestUrl =
         "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
     private const string HolikModReleasesApi =
-        "https://api.github.com/repos/y59wzc447w-bit/HolikMod/releases/latest";
+        "https://api.github.com/repos/y59wzc447w-bit/HolikMod/releases?per_page=100";
+    private const string QuiltInstallerMavenMetadata =
+        "https://maven.quiltmc.org/repository/release/org/quiltmc/quilt-installer/maven-metadata.xml";
     private const string ForgeMavenMetadata =
         "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml";
 
@@ -92,6 +94,70 @@ public sealed class LauncherService
         _session = null;
     }
 
+    public async Task<IReadOnlyList<HolikModBuildInfo>> GetHolikModBuildsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, HolikModReleasesApi);
+        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        using var response = await _httpClient.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("GitHub вернул некорректный список релизов HolikMod.");
+
+        var builds = new List<HolikModBuildInfo>();
+        foreach (var release in document.RootElement.EnumerateArray())
+        {
+            if ((release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True)
+                || (release.TryGetProperty("prerelease", out var prerelease) && prerelease.ValueKind == JsonValueKind.True))
+                continue;
+
+            var tag = release.TryGetProperty("tag_name", out var tagElement) ? tagElement.GetString() : null;
+            if (string.IsNullOrWhiteSpace(tag) || tag.Length > 100
+                || !Regex.IsMatch(tag, "^[A-Za-z0-9._-]+$", RegexOptions.CultureInvariant))
+                continue;
+
+            if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+                continue;
+
+            foreach (var asset in assets.EnumerateArray())
+            {
+                var name = asset.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : null;
+                if (string.IsNullOrWhiteSpace(name)
+                    || !name.StartsWith("HolikMod-", StringComparison.OrdinalIgnoreCase)
+                    || !name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("sources", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var url = asset.TryGetProperty("browser_download_url", out var urlElement) ? urlElement.GetString() : null;
+                if (string.IsNullOrWhiteSpace(url))
+                    continue;
+
+                var digest = asset.TryGetProperty("digest", out var digestElement) ? digestElement.GetString() : null;
+                var publishedAt = DateTimeOffset.MinValue;
+                if (release.TryGetProperty("published_at", out var published)
+                    && DateTimeOffset.TryParse(published.GetString(), out var parsed))
+                    publishedAt = parsed;
+
+                var displayName = release.TryGetProperty("name", out var releaseName)
+                    ? releaseName.GetString()
+                    : null;
+
+                builds.Add(new HolikModBuildInfo(
+                    tag, string.IsNullOrWhiteSpace(displayName) ? tag : displayName!,
+                    name, url, digest, publishedAt));
+                break;
+            }
+        }
+
+        return builds.OrderByDescending(item => item.PublishedAt)
+            .ThenByDescending(item => item.TagName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<string>> GetMinecraftVersionsAsync(
         CancellationToken cancellationToken = default)
     {
@@ -134,6 +200,7 @@ public sealed class LauncherService
                 return normalizedLoader switch
                 {
                     "Fabric" => Path.Combine(_rootDirectory, "game"),
+                    "Quilt" => Path.Combine(_rootDirectory, "game-quilt"),
                     "Forge" => Path.Combine(_rootDirectory, "game-forge"),
                     "NeoForge" => Path.Combine(_rootDirectory, "game-neoforge"),
                     _ => throw new ArgumentOutOfRangeException(nameof(loaderType))
@@ -156,6 +223,27 @@ public sealed class LauncherService
         var normalized = NormalizeLoader(loaderType);
         ValidateMinecraftVersion(minecraftVersion);
         ValidateProfileId(profileId);
+
+        if (normalized == "Quilt")
+        {
+            var quiltUrl = $"https://meta.quiltmc.org/v3/versions/loader/{Uri.EscapeDataString(minecraftVersion)}";
+            using var response = await _httpClient.GetAsync(quiltUrl, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                throw new InvalidDataException("Quilt Meta API вернул некорректный список версий.");
+
+            var quiltVersions = document.RootElement.EnumerateArray()
+                .Select(item => item.TryGetProperty("version", out var value) ? value.GetString() : null)
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Cast<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (quiltVersions.Count == 0)
+                throw new InvalidOperationException($"Quilt Meta API не вернул загрузчики для Minecraft {minecraftVersion}.");
+            return quiltVersions;
+        }
 
         if (normalized == "Fabric")
         {
@@ -226,7 +314,8 @@ public sealed class LauncherService
         CancellationToken cancellationToken = default,
         bool skipHolikMod = false,
         string? javaPath = null,
-        bool fullScreen = false)
+        bool fullScreen = false,
+        string? holikModBuildTag = null)
     {
         if (_session is null)
             throw new InvalidOperationException("Сначала выбери способ входа и аккаунт.");
@@ -262,7 +351,20 @@ public sealed class LauncherService
         cancellationToken.ThrowIfCancellationRequested();
         string profileName;
 
-        if (normalizedLoader == "Fabric")
+        if (normalizedLoader == "Quilt")
+        {
+            StatusChanged?.Invoke($"Устанавливаем Quilt Loader {loaderVersion}…");
+            ProgressChanged?.Invoke(35);
+            profileName = await InstallQuiltAsync(
+                minecraftLauncher, gameDirectory, minecraftVersion, loaderVersion, javaPath, cancellationToken);
+            await minecraftLauncher.GetAllVersionsAsync();
+            StatusChanged?.Invoke("Проверяем библиотеки Quilt…");
+            ProgressChanged?.Invoke(76);
+            await minecraftLauncher.InstallAsync(profileName, cancellationToken);
+            StatusChanged?.Invoke("Quilt установлен. Для некоторых модов понадобится Quilt Standard Libraries.");
+            ProgressChanged?.Invoke(88);
+        }
+        else if (normalizedLoader == "Fabric")
         {
             StatusChanged?.Invoke($"Устанавливаем Fabric Loader {loaderVersion}…");
             ProgressChanged?.Invoke(35);
@@ -289,7 +391,7 @@ public sealed class LauncherService
             {
                 StatusChanged?.Invoke("Скачиваем HolikMod с GitHub…");
                 ProgressChanged?.Invoke(65);
-                await InstallLatestHolikModAsync(gameDirectory, cancellationToken);
+                await InstallHolikModBuildAsync(gameDirectory, holikModBuildTag, cancellationToken);
             }
             else if (skipHolikMod)
             {
@@ -592,6 +694,8 @@ public sealed class LauncherService
     {
         if (loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase))
             return "Fabric";
+        if (loaderType.Equals("Quilt", StringComparison.OrdinalIgnoreCase))
+            return "Quilt";
         if (loaderType.Equals("Forge", StringComparison.OrdinalIgnoreCase))
             return "Forge";
         if (loaderType.Equals("NeoForge", StringComparison.OrdinalIgnoreCase)
@@ -609,93 +713,169 @@ public sealed class LauncherService
             : new Version(0, 0, 0);
     }
 
-    private async Task InstallLatestHolikModAsync(string gameDirectory, CancellationToken cancellationToken)
+    private async Task InstallHolikModBuildAsync(
+        string gameDirectory,
+        string? selectedTag,
+        CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, HolikModReleasesApi);
-        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        var builds = await GetHolikModBuildsAsync(cancellationToken);
+        if (builds.Count == 0)
+            throw new InvalidOperationException("В релизах GitHub не найдено сборок HolikMod с JAR-файлом.");
 
-        using var response = await _httpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        response.EnsureSuccessStatusCode();
+        var build = string.IsNullOrWhiteSpace(selectedTag)
+            ? builds[0]
+            : builds.FirstOrDefault(item => item.TagName.Equals(selectedTag, StringComparison.OrdinalIgnoreCase));
+        if (build is null)
+            throw new InvalidOperationException($"Сборка HolikMod {selectedTag} больше не найдена.");
 
-        await using var releaseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var document = await JsonDocument.ParseAsync(
-            releaseStream,
-            cancellationToken: cancellationToken);
-
-        var root = document.RootElement;
-        if (root.TryGetProperty("draft", out var draft) && draft.GetBoolean())
-            throw new InvalidOperationException("Последний релиз HolikMod ещё не опубликован.");
-        if (root.TryGetProperty("prerelease", out var prerelease) && prerelease.GetBoolean())
-            throw new InvalidOperationException("Последний релиз HolikMod является тестовой сборкой.");
-
-        var assets = root.GetProperty("assets");
-        JsonElement selectedAsset = default;
-        var found = false;
-
-        foreach (var asset in assets.EnumerateArray())
-        {
-            var name = asset.TryGetProperty("name", out var nameElement)
-                ? nameElement.GetString()
-                : null;
-
-            if (!string.IsNullOrWhiteSpace(name)
-                && name.StartsWith("HolikMod-", StringComparison.OrdinalIgnoreCase)
-                && name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)
-                && !name.Contains("sources", StringComparison.OrdinalIgnoreCase))
-            {
-                selectedAsset = asset;
-                found = true;
-                break;
-            }
-        }
-
-        if (!found)
-            throw new InvalidOperationException("В последнем релизе GitHub не найден JAR HolikMod.");
-
-        var fileName = selectedAsset.GetProperty("name").GetString()
-            ?? throw new InvalidOperationException("GitHub вернул пустое имя файла.");
-        var downloadUrl = selectedAsset.GetProperty("browser_download_url").GetString()
-            ?? throw new InvalidOperationException("GitHub не вернул ссылку на HolikMod.");
-
-        var uri = new Uri(downloadUrl);
+        var uri = new Uri(build.DownloadUrl);
+        var expectedPrefix = $"/y59wzc447w-bit/HolikMod/releases/download/{build.TagName}/";
         if (uri.Scheme != Uri.UriSchemeHttps
             || !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
-            || !uri.AbsolutePath.StartsWith(
-                "/y59wzc447w-bit/HolikMod/releases/download/",
-                StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("Отклонена неожиданная ссылка на HolikMod.");
-        }
+            || !uri.AbsolutePath.StartsWith(expectedPrefix, StringComparison.Ordinal))
+            throw new InvalidDataException("Ссылка выбранной сборки HolikMod не прошла проверку.");
 
+        StatusChanged?.Invoke($"Скачиваем HolikMod {build.DisplayName}…");
         var bytes = await _httpClient.GetByteArrayAsync(uri, cancellationToken);
         if (bytes.Length < 4 || bytes[0] != (byte)'P' || bytes[1] != (byte)'K')
             throw new InvalidDataException("Скачанный файл HolikMod не является корректным JAR.");
 
-        if (selectedAsset.TryGetProperty("digest", out var digestElement))
+        if (!string.IsNullOrWhiteSpace(build.Digest)
+            && build.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
         {
-            var digest = digestElement.GetString();
-            if (!string.IsNullOrWhiteSpace(digest) && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
-            {
-                var actual = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-                var expected = digest["sha256:".Length..];
-                if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("SHA-256 HolikMod не совпал. Файл отклонён.");
-            }
+            var actual = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+            if (!actual.Equals(build.Digest["sha256:".Length..], StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("SHA-256 выбранной сборки HolikMod не совпал.");
         }
 
         using (var jar = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read))
         {
-            if (!jar.Entries.Any(entry =>
-                    entry.FullName.Equals("fabric.mod.json", StringComparison.OrdinalIgnoreCase)))
+            if (!jar.Entries.Any(entry => entry.FullName.Equals("fabric.mod.json", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("В JAR выбранной сборки не найден fabric.mod.json.");
+        }
+
+        var safeFileName = Path.GetFileName(build.FileName);
+        if (!safeFileName.Equals(build.FileName, StringComparison.Ordinal)
+            || !safeFileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("GitHub вернул недопустимое имя JAR-файла.");
+
+        await SaveManagedJarAsync(gameDirectory, "HolikMod-", safeFileName, bytes, cancellationToken);
+    }
+
+    private async Task<string> InstallQuiltAsync(
+        MinecraftLauncher launcher,
+        string gameDirectory,
+        string minecraftVersion,
+        string loaderVersion,
+        string? customJavaPath,
+        CancellationToken cancellationToken)
+    {
+        StatusChanged?.Invoke("Получаем официальный Quilt Installer…");
+        var metadataXml = await _httpClient.GetStringAsync(QuiltInstallerMavenMetadata, cancellationToken);
+        var metadata = XDocument.Parse(metadataXml);
+        var installerVersion = metadata.Descendants("release").FirstOrDefault()?.Value.Trim()
+                               ?? metadata.Descendants("version").LastOrDefault()?.Value.Trim();
+        if (string.IsNullOrWhiteSpace(installerVersion)
+            || !Regex.IsMatch(installerVersion, "^[0-9A-Za-z._-]{1,40}$", RegexOptions.CultureInvariant))
+            throw new InvalidDataException("Maven Quilt не вернул корректную версию Installer.");
+
+        var installerDirectory = Path.Combine(_rootDirectory, "installers");
+        Directory.CreateDirectory(installerDirectory);
+        var installerPath = Path.Combine(installerDirectory, $"quilt-installer-{installerVersion}.jar");
+        if (!File.Exists(installerPath))
+        {
+            var installerUri = new Uri(
+                $"https://maven.quiltmc.org/repository/release/org/quiltmc/quilt-installer/{installerVersion}/quilt-installer-{installerVersion}.jar");
+            using var response = await _httpClient.GetAsync(
+                installerUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            var finalUri = response.RequestMessage?.RequestUri;
+            if (finalUri is null || finalUri.Scheme != Uri.UriSchemeHttps
+                || !finalUri.Host.Equals("maven.quiltmc.org", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Загрузка Quilt Installer перенаправлена на неожиданный домен.");
+
+            var temporary = installerPath + ".download";
+            try
             {
-                throw new InvalidDataException("В JAR не найден fabric.mod.json.");
+                await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None);
+                await source.CopyToAsync(output, cancellationToken);
+                await output.FlushAsync(cancellationToken);
+                using (var jar = new ZipArchive(File.OpenRead(temporary), ZipArchiveMode.Read))
+                {
+                    if (!jar.Entries.Any(entry => entry.FullName.Equals("META-INF/MANIFEST.MF", StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidDataException("Загруженный Quilt Installer не является JAR.");
+                }
+                File.Move(temporary, installerPath, true);
+            }
+            catch
+            {
+                try { File.Delete(temporary); } catch { }
+                throw;
             }
         }
 
-        await SaveManagedJarAsync(gameDirectory, "HolikMod-", fileName, bytes, cancellationToken);
+        var baseVersion = await launcher.GetVersionAsync(minecraftVersion, cancellationToken);
+        var javaPath = string.IsNullOrWhiteSpace(customJavaPath)
+            ? launcher.GetJavaPath(baseVersion) ?? launcher.GetDefaultJavaPath()
+            : Path.GetFullPath(customJavaPath);
+        if (string.IsNullOrWhiteSpace(javaPath) || !File.Exists(javaPath))
+            throw new InvalidOperationException("Не удалось найти Java для Quilt Installer.");
+
+        if (Path.GetFileName(javaPath).Equals("javaw.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var consoleJava = Path.Combine(Path.GetDirectoryName(javaPath)!, "java.exe");
+            if (File.Exists(consoleJava))
+                javaPath = consoleJava;
+        }
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = javaPath,
+            WorkingDirectory = gameDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("-jar");
+        startInfo.ArgumentList.Add(installerPath);
+        startInfo.ArgumentList.Add("install");
+        startInfo.ArgumentList.Add("client");
+        startInfo.ArgumentList.Add(minecraftVersion);
+        startInfo.ArgumentList.Add(loaderVersion);
+        startInfo.ArgumentList.Add($"--install-dir=\"{gameDirectory}\"");
+
+        using var process = new Process { StartInfo = startInfo };
+        if (!process.Start())
+            throw new InvalidOperationException("Не удалось запустить Quilt Installer.");
+
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            throw;
+        }
+
+        var stdout = await stdoutTask;
+        var stderr = await stderrTask;
+        if (process.ExitCode != 0)
+        {
+            var details = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
+            if (details.Length > 3000) details = details[^3000..];
+            throw new InvalidOperationException($"Quilt Installer завершился с кодом {process.ExitCode}.\n{details}");
+        }
+
+        var profileName = $"quilt-loader-{loaderVersion}-{minecraftVersion}";
+        var profileJson = Path.Combine(gameDirectory, "versions", profileName, profileName + ".json");
+        if (!File.Exists(profileJson))
+            throw new InvalidDataException("Quilt Installer не создал профиль запуска.");
+        return profileName;
     }
 
     private async Task InstallLatestModrinthJarAsync(
@@ -854,3 +1034,11 @@ public sealed class LauncherService
         public Dictionary<string, string>? Hashes { get; set; }
     }
 }
+
+public sealed record HolikModBuildInfo(
+    string TagName,
+    string DisplayName,
+    string FileName,
+    string DownloadUrl,
+    string? Digest,
+    DateTimeOffset PublishedAt);
