@@ -235,10 +235,15 @@ public sealed class LauncherService
                 throw new InvalidDataException("Quilt Meta API вернул некорректный список версий.");
 
             var quiltVersions = document.RootElement.EnumerateArray()
-                .Select(item => item.TryGetProperty("version", out var value) ? value.GetString() : null)
+                .Select(item => item.TryGetProperty("loader", out var loader)
+                                && loader.TryGetProperty("version", out var value)
+                    ? value.GetString()
+                    : null)
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 .Cast<string>()
                 .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(version => ParseNumericVersion(version))
+                .ThenByDescending(version => version, StringComparer.OrdinalIgnoreCase)
                 .ToList();
             if (quiltVersions.Count == 0)
                 throw new InvalidOperationException($"Quilt Meta API не вернул загрузчики для Minecraft {minecraftVersion}.");
@@ -770,112 +775,63 @@ public sealed class LauncherService
         string? customJavaPath,
         CancellationToken cancellationToken)
     {
-        StatusChanged?.Invoke("Получаем официальный Quilt Installer…");
-        var metadataXml = await _httpClient.GetStringAsync(QuiltInstallerMavenMetadata, cancellationToken);
-        var metadata = XDocument.Parse(metadataXml);
-        var installerVersion = metadata.Descendants("release").FirstOrDefault()?.Value.Trim()
-                               ?? metadata.Descendants("version").LastOrDefault()?.Value.Trim();
-        if (string.IsNullOrWhiteSpace(installerVersion)
-            || !Regex.IsMatch(installerVersion, "^[0-9A-Za-z._-]{1,40}$", RegexOptions.CultureInvariant))
-            throw new InvalidDataException("Maven Quilt не вернул корректную версию Installer.");
+        if (!Regex.IsMatch(loaderVersion, "^[0-9A-Za-z.+_-]{1,64}$", RegexOptions.CultureInvariant))
+            throw new InvalidDataException("Quilt вернул недопустимый номер версии загрузчика.");
 
-        var installerDirectory = Path.Combine(_rootDirectory, "installers");
-        Directory.CreateDirectory(installerDirectory);
-        var installerPath = Path.Combine(installerDirectory, $"quilt-installer-{installerVersion}.jar");
-        if (!File.Exists(installerPath))
+        var profileUrl = new Uri(
+            $"https://meta.quiltmc.org/v3/versions/loader/{Uri.EscapeDataString(minecraftVersion)}/{Uri.EscapeDataString(loaderVersion)}/profile/json");
+        StatusChanged?.Invoke($"Получаем профиль Quilt {loaderVersion}…");
+        var profileBytes = await _httpClient.GetByteArrayAsync(profileUrl, cancellationToken);
+
+        using var document = JsonDocument.Parse(profileBytes);
+        var root = document.RootElement;
+        var profileName = root.TryGetProperty("id", out var idElement) ? idElement.GetString() : null;
+        var inheritedVersion = root.TryGetProperty("inheritsFrom", out var inheritsElement)
+            ? inheritsElement.GetString()
+            : null;
+        var mainClass = root.TryGetProperty("mainClass", out var mainClassElement)
+            ? mainClassElement.GetString()
+            : null;
+
+        var expectedProfileName = $"quilt-loader-{loaderVersion}-{minecraftVersion}";
+        if (!string.Equals(profileName, expectedProfileName, StringComparison.Ordinal)
+            || !string.Equals(inheritedVersion, minecraftVersion, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(mainClass)
+            || !root.TryGetProperty("libraries", out var libraries)
+            || libraries.ValueKind != JsonValueKind.Array)
         {
-            var installerUri = new Uri(
-                $"https://maven.quiltmc.org/repository/release/org/quiltmc/quilt-installer/{installerVersion}/quilt-installer-{installerVersion}.jar");
-            using var response = await _httpClient.GetAsync(
-                installerUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-            var finalUri = response.RequestMessage?.RequestUri;
-            if (finalUri is null || finalUri.Scheme != Uri.UriSchemeHttps
-                || !finalUri.Host.Equals("maven.quiltmc.org", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Загрузка Quilt Installer перенаправлена на неожиданный домен.");
-
-            var temporary = installerPath + ".download";
-            try
-            {
-                await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-                await using var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None);
-                await source.CopyToAsync(output, cancellationToken);
-                await output.FlushAsync(cancellationToken);
-                using (var jar = new ZipArchive(File.OpenRead(temporary), ZipArchiveMode.Read))
-                {
-                    if (!jar.Entries.Any(entry => entry.FullName.Equals("META-INF/MANIFEST.MF", StringComparison.OrdinalIgnoreCase)))
-                        throw new InvalidDataException("Загруженный Quilt Installer не является JAR.");
-                }
-                File.Move(temporary, installerPath, true);
-            }
-            catch
-            {
-                try { File.Delete(temporary); } catch { }
-                throw;
-            }
+            throw new InvalidDataException("Quilt Meta API вернул неполный или неожиданный профиль запуска.");
         }
 
-        var baseVersion = await launcher.GetVersionAsync(minecraftVersion, cancellationToken);
-        var javaPath = string.IsNullOrWhiteSpace(customJavaPath)
-            ? launcher.GetJavaPath(baseVersion) ?? launcher.GetDefaultJavaPath()
-            : Path.GetFullPath(customJavaPath);
-        if (string.IsNullOrWhiteSpace(javaPath) || !File.Exists(javaPath))
-            throw new InvalidOperationException("Не удалось найти Java для Quilt Installer.");
-
-        if (Path.GetFileName(javaPath).Equals("javaw.exe", StringComparison.OrdinalIgnoreCase))
+        if (!libraries.EnumerateArray().Any(library =>
+                library.TryGetProperty("name", out var nameElement)
+                && nameElement.GetString()?.StartsWith("org.quiltmc:quilt-loader:", StringComparison.OrdinalIgnoreCase) == true))
         {
-            var consoleJava = Path.Combine(Path.GetDirectoryName(javaPath)!, "java.exe");
-            if (File.Exists(consoleJava))
-                javaPath = consoleJava;
+            throw new InvalidDataException("В профиле Quilt не найден сам Quilt Loader.");
         }
 
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = javaPath,
-            WorkingDirectory = gameDirectory,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        startInfo.ArgumentList.Add("-jar");
-        startInfo.ArgumentList.Add(installerPath);
-        startInfo.ArgumentList.Add("install");
-        startInfo.ArgumentList.Add("client");
-        startInfo.ArgumentList.Add(minecraftVersion);
-        startInfo.ArgumentList.Add(loaderVersion);
-        startInfo.ArgumentList.Add($"--install-dir=\"{gameDirectory}\"");
-
-        using var process = new Process { StartInfo = startInfo };
-        if (!process.Start())
-            throw new InvalidOperationException("Не удалось запустить Quilt Installer.");
-
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        var profileDirectory = Path.Combine(gameDirectory, "versions", profileName!);
+        Directory.CreateDirectory(profileDirectory);
+        var profilePath = Path.Combine(profileDirectory, profileName + ".json");
+        var temporaryProfilePath = profilePath + ".download";
         try
         {
-            await process.WaitForExitAsync(cancellationToken);
+            await File.WriteAllBytesAsync(temporaryProfilePath, profileBytes, cancellationToken);
+            File.Move(temporaryProfilePath, profilePath, true);
+
+            var placeholderJar = Path.Combine(profileDirectory, profileName + ".jar");
+            if (!File.Exists(placeholderJar))
+                await File.WriteAllBytesAsync(placeholderJar, Array.Empty<byte>(), cancellationToken);
         }
-        catch (OperationCanceledException)
+        catch
         {
-            try { process.Kill(entireProcessTree: true); } catch { }
+            try { File.Delete(temporaryProfilePath); } catch { }
             throw;
         }
 
-        var stdout = await stdoutTask;
-        var stderr = await stderrTask;
-        if (process.ExitCode != 0)
-        {
-            var details = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
-            if (details.Length > 3000) details = details[^3000..];
-            throw new InvalidOperationException($"Quilt Installer завершился с кодом {process.ExitCode}.\n{details}");
-        }
-
-        var profileName = $"quilt-loader-{loaderVersion}-{minecraftVersion}";
-        var profileJson = Path.Combine(gameDirectory, "versions", profileName, profileName + ".json");
-        if (!File.Exists(profileJson))
-            throw new InvalidDataException("Quilt Installer не создал профиль запуска.");
-        return profileName;
+        StatusChanged?.Invoke("Профиль Quilt создан. Загружаем обязательные библиотеки…");
+        ProgressChanged?.Invoke(70);
+        return profileName!;
     }
 
     private async Task InstallLatestModrinthJarAsync(
