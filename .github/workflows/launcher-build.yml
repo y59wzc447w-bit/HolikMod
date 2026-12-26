@@ -31,6 +31,14 @@ jobs:
       - name: Restore
         run: dotnet restore launcher/HolikLauncher/HolikLauncher.csproj
 
+      - name: Apply official YouTube channel icon
+        shell: pwsh
+        run: |
+          ./launcher/tools/GenerateChannelIcon.ps1
+          New-Item -ItemType Directory -Force -Path artifacts/HolikLauncher-win-x64 | Out-Null
+          Copy-Item launcher/HolikLauncher/HolikLauncher.ico artifacts/HolikLauncher-win-x64/HolikLauncher.ico
+          Copy-Item artifacts/channel-avatar-preview.png artifacts/HolikLauncher-win-x64/channel-avatar-preview.png
+
       - name: Publish self-contained Windows x64 executable
         run: >-
           dotnet publish launcher/HolikLauncher/HolikLauncher.csproj
@@ -47,7 +55,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: HolikLauncher-win-x64
-          path: artifacts/HolikLauncher-win-x64/HolikLauncher.exe
+          path: |
+            artifacts/HolikLauncher-win-x64/HolikLauncher.exe
+            artifacts/HolikLauncher-win-x64/HolikLauncher.ico
+            artifacts/HolikLauncher-win-x64/channel-avatar-preview.png
           if-no-files-found: error
           retention-days: 30
 
@@ -64,6 +75,8 @@ jobs:
             Automatic HolikLauncher build from the launcher branch.
 
             Version: 0.1.${{ github.run_number }}
-          files: artifacts/HolikLauncher-win-x64/HolikLauncher.exe
+          files: |
+            artifacts/HolikLauncher-win-x64/HolikLauncher.exe
+            artifacts/HolikLauncher-win-x64/HolikLauncher.ico
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
