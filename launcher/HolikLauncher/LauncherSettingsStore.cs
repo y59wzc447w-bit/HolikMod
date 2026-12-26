@@ -8,6 +8,7 @@ public sealed class LauncherSettings
     public int RamMb { get; set; } = 4096;
     public string JavaPath { get; set; } = "";
     public bool FullScreen { get; set; }
+    public string HolikModBuildTag { get; set; } = "";
 }
 
 public sealed class LauncherSettingsStore
@@ -48,6 +49,7 @@ public sealed class LauncherSettingsStore
         if (Current.RamMb < 1024)
             Current.RamMb = 4096;
         Current.JavaPath ??= "";
+        Current.HolikModBuildTag ??= "";
     }
 
     public void Save(LauncherSettings settings)
@@ -56,7 +58,8 @@ public sealed class LauncherSettingsStore
         {
             RamMb = settings.RamMb,
             JavaPath = settings.JavaPath?.Trim() ?? "",
-            FullScreen = settings.FullScreen
+            FullScreen = settings.FullScreen,
+            HolikModBuildTag = settings.HolikModBuildTag?.Trim() ?? ""
         };
 
         var temporaryPath = _path + ".tmp";
