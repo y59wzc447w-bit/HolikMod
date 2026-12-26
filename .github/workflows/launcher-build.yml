@@ -39,6 +39,22 @@ jobs:
           Copy-Item launcher/HolikLauncher/HolikLauncher.ico artifacts/HolikLauncher-win-x64/HolikLauncher.ico
           Copy-Item artifacts/channel-avatar-preview.png artifacts/HolikLauncher-win-x64/channel-avatar-preview.png
 
+      - name: Persist official channel icon in repository
+        if: github.ref == 'refs/heads/launcher'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add launcher/HolikLauncher/HolikLauncher.ico
+          git diff --cached --quiet
+          $changes = $LASTEXITCODE
+          if ($changes -eq 1) {
+            git commit -m "Update HolikLauncher icon from official channel avatar"
+            git push origin HEAD:launcher
+          } elseif ($changes -ne 0) {
+            throw "Could not inspect staged icon changes (git exit code $changes)."
+          }
+
       - name: Publish self-contained Windows x64 executable
         run: >-
           dotnet publish launcher/HolikLauncher/HolikLauncher.csproj
