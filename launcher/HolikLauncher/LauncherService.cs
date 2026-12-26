@@ -119,33 +119,43 @@ public sealed class LauncherService
 
     public string GetGameDirectoryForLoader(
         string loaderType,
-        string minecraftVersion = DefaultMinecraftVersion)
+        string minecraftVersion = DefaultMinecraftVersion,
+        string profileId = LauncherProfileStore.DefaultProfileId)
     {
         var normalizedLoader = NormalizeLoader(loaderType);
         ValidateMinecraftVersion(minecraftVersion);
+        ValidateProfileId(profileId);
 
-        // Keep the 1.21.11 profile paths so existing installations remain available.
-        if (minecraftVersion.Equals(DefaultMinecraftVersion, StringComparison.OrdinalIgnoreCase))
+        // The built-in profile keeps the existing game folders for backwards compatibility.
+        if (profileId == LauncherProfileStore.DefaultProfileId)
         {
-            return normalizedLoader switch
+            if (minecraftVersion.Equals(DefaultMinecraftVersion, StringComparison.OrdinalIgnoreCase))
             {
-                "Fabric" => Path.Combine(_rootDirectory, "game"),
-                "Forge" => Path.Combine(_rootDirectory, "game-forge"),
-                "NeoForge" => Path.Combine(_rootDirectory, "game-neoforge"),
-                _ => throw new ArgumentOutOfRangeException(nameof(loaderType))
-            };
+                return normalizedLoader switch
+                {
+                    "Fabric" => Path.Combine(_rootDirectory, "game"),
+                    "Forge" => Path.Combine(_rootDirectory, "game-forge"),
+                    "NeoForge" => Path.Combine(_rootDirectory, "game-neoforge"),
+                    _ => throw new ArgumentOutOfRangeException(nameof(loaderType))
+                };
+            }
+
+            return Path.Combine(_rootDirectory, "instances", minecraftVersion, normalizedLoader.ToLowerInvariant());
         }
 
-        return Path.Combine(_rootDirectory, "instances", minecraftVersion, normalizedLoader.ToLowerInvariant());
+        return Path.Combine(_rootDirectory, "profiles", profileId, minecraftVersion, normalizedLoader.ToLowerInvariant());
+
     }
 
     public async Task<IReadOnlyList<string>> GetLoaderVersionsAsync(
         string loaderType,
         string minecraftVersion,
+        string profileId = LauncherProfileStore.DefaultProfileId,
         CancellationToken cancellationToken = default)
     {
         var normalized = NormalizeLoader(loaderType);
         ValidateMinecraftVersion(minecraftVersion);
+        ValidateProfileId(profileId);
 
         if (normalized == "Fabric")
         {
@@ -190,7 +200,7 @@ public sealed class LauncherService
             return versions;
         }
 
-        var launcher = CreateMinecraftLauncher(GetGameDirectoryForLoader(normalized, minecraftVersion));
+        var launcher = CreateMinecraftLauncher(GetGameDirectoryForLoader(normalized, minecraftVersion, profileId));
         var neoForgeInstaller = new NeoForgeInstaller(launcher);
         var neoForgeVersions = await neoForgeInstaller.GetForgeVersions(minecraftVersion);
         cancellationToken.ThrowIfCancellationRequested();
@@ -212,6 +222,7 @@ public sealed class LauncherService
         string loaderType,
         string loaderVersion,
         string minecraftVersion,
+        string profileId,
         CancellationToken cancellationToken = default)
     {
         if (_session is null)
@@ -219,10 +230,11 @@ public sealed class LauncherService
 
         var normalizedLoader = NormalizeLoader(loaderType);
         ValidateMinecraftVersion(minecraftVersion);
+        ValidateProfileId(profileId);
         if (string.IsNullOrWhiteSpace(loaderVersion))
             throw new InvalidOperationException("Выбери версию загрузчика.");
 
-        var gameDirectory = GetGameDirectoryForLoader(normalizedLoader, minecraftVersion);
+        var gameDirectory = GetGameDirectoryForLoader(normalizedLoader, minecraftVersion, profileId);
         var minecraftPath = new MinecraftPath(gameDirectory);
         var minecraftLauncher = CreateMinecraftLauncher(gameDirectory);
         Directory.CreateDirectory(Path.Combine(gameDirectory, "mods"));
@@ -512,6 +524,15 @@ public sealed class LauncherService
         }
 
         return $"{minecraftVersion}-forge-{forgeVersion}";
+    }
+
+    private static void ValidateProfileId(string profileId)
+    {
+        if (profileId != LauncherProfileStore.DefaultProfileId
+            && !Guid.TryParseExact(profileId, "N", out _))
+        {
+            throw new ArgumentException("Недопустимый идентификатор игрового профиля.", nameof(profileId));
+        }
     }
 
     private static bool IsSafeMinecraftVersion(string? value)

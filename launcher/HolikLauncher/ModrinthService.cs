@@ -26,11 +26,13 @@ public sealed class ModrinthService
     private readonly string _loaderId;
     private readonly string _loaderName;
     private readonly string _minecraftVersion;
+    private readonly string _profileId;
 
-    public ModrinthService(string loaderType, string minecraftVersion, string gameDirectory)
+    public ModrinthService(string loaderType, string minecraftVersion, string profileId, string gameDirectory)
     {
         _loaderName = loaderType;
         _minecraftVersion = minecraftVersion;
+        _profileId = profileId;
         if (string.IsNullOrWhiteSpace(_minecraftVersion)
             || _minecraftVersion.Length > 32
             || _minecraftVersion.Any(ch => !char.IsLetterOrDigit(ch) && ch != '.' && ch != '_' && ch != '-'))
@@ -52,7 +54,10 @@ public sealed class ModrinthService
 
         _modsDirectory = Path.Combine(gameDirectory, "mods");
         var safeVersion = _minecraftVersion.Replace('.', '_');
-        _manifestPath = Path.Combine(launcherDirectory, $"modrinth-installed-{_loaderId}-{safeVersion}.json");
+        var profileSuffix = _profileId == LauncherProfileStore.DefaultProfileId
+            ? ""
+            : $"-{_profileId}";
+        _manifestPath = Path.Combine(launcherDirectory, $"modrinth-installed-{_loaderId}-{safeVersion}{profileSuffix}.json");
         Directory.CreateDirectory(_modsDirectory);
 
         _httpClient = new HttpClient

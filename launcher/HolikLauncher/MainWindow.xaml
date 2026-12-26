@@ -97,6 +97,22 @@
                                    Margin="0,20,0,4" />
                         <TextBlock Text="Твой Minecraft. Твои настройки. Твой HolikMod."
                                    FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                        <StackPanel Margin="0,14,0,0">
+                            <TextBlock Text="ИГРОВОЙ ПРОФИЛЬ" FontSize="9"
+                                       Foreground="{StaticResource MutedBrush}" FontWeight="Bold" />
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <ComboBox x:Name="ProfileComboBox" Width="170"
+                                          Style="{StaticResource DarkComboBoxStyle}" />
+                                <Button Content="+ СОЗДАТЬ" Margin="8,0,0,0"
+                                        Padding="12,7"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="CreateProfile_Click" />
+                                <Button Content="УДАЛИТЬ" Margin="8,0,0,0"
+                                        Padding="12,7"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="DeleteProfile_Click" />
+                            </StackPanel>
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,5,0,5">

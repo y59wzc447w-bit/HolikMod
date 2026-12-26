@@ -13,6 +13,7 @@ public partial class ModrinthWindow : Window
     private readonly ModrinthService _modrinthService;
     private readonly string _loaderType;
     private readonly string _minecraftVersion;
+    private readonly string _profileId;
     private int _nextOffset;
     private int _totalHits;
     private bool _busy;
@@ -20,11 +21,12 @@ public partial class ModrinthWindow : Window
     public ObservableCollection<ModrinthProject> Projects { get; } = new();
     public ObservableCollection<InstalledMod> InstalledMods { get; } = new();
 
-    public ModrinthWindow(string loaderType, string minecraftVersion, string gameDirectory)
+    public ModrinthWindow(string loaderType, string minecraftVersion, string profileId, string gameDirectory)
     {
         _loaderType = loaderType;
         _minecraftVersion = minecraftVersion;
-        _modrinthService = new ModrinthService(loaderType, minecraftVersion, gameDirectory);
+        _profileId = profileId;
+        _modrinthService = new ModrinthService(loaderType, minecraftVersion, profileId, gameDirectory);
 
         InitializeComponent();
         CatalogDescriptionText.Text = $"Каталог модов {loaderType} • Minecraft {minecraftVersion}";

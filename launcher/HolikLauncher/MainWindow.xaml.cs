@@ -7,11 +7,13 @@ public partial class MainWindow : Window
 {
     private readonly LauncherService _launcherService = new();
     private readonly LauncherUpdateService _updateService = new();
+    private readonly LauncherProfileStore _profileStore = new();
     private CancellationTokenSource? _installCancellation;
     private bool _busy;
     private bool _updateCheckRunning;
     private bool _loaderVersionsLoading;
     private bool _minecraftVersionsLoading;
+    private bool _profilesLoading;
 
     public MainWindow()
     {
@@ -22,6 +24,13 @@ public partial class MainWindow : Window
         UpdateLoaderDescription();
         Closed += (_, _) => _updateService.Dispose();
         AccountModeCombo.SelectionChanged += AccountMode_SelectionChanged;
+        ProfileComboBox.SelectionChanged += Profile_SelectionChanged;
+        ModLoaderVersionComboBox.SelectionChanged += (_, _) =>
+        {
+            if (!_profilesLoading && !_loaderVersionsLoading)
+                SaveActiveProfileFromUi();
+        };
+        PopulateProfiles();
         UpdateAccountModeUi();
 
         _launcherService.StatusChanged += message =>
@@ -139,8 +148,9 @@ public partial class MainWindow : Window
 
         try
         {
+            var profileId = _profileStore.ActiveProfile.Id;
             await _launcherService.InstallAndLaunchAsync(
-                ramMb, loaderType, loaderVersion, minecraftVersion, _installCancellation.Token);
+                ramMb, loaderType, loaderVersion, minecraftVersion, profileId, _installCancellation.Token);
             StatusText.Text = "Minecraft запущен!";
             ProgressLabel.Text = $"Minecraft {minecraftVersion} · {loaderType} {loaderVersion}";
         }
@@ -182,17 +192,18 @@ public partial class MainWindow : Window
     {
         Loaded -= MainWindow_Loaded;
         await LoadMinecraftVersionsAsync();
-        await LoadLoaderVersionsAsync();
+        await ApplyActiveProfileAsync(_profileStore.ActiveProfile);
         await CheckForUpdatesAsync(interactive: false);
     }
 
     private async void GameVersion_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded || _busy || _minecraftVersionsLoading)
+        if (!IsLoaded || _busy || _minecraftVersionsLoading || _profilesLoading)
             return;
 
         UpdateLoaderDescription();
         await LoadLoaderVersionsAsync();
+        SaveActiveProfileFromUi();
     }
 
     private async Task LoadMinecraftVersionsAsync()
@@ -243,14 +254,15 @@ public partial class MainWindow : Window
 
     private async void ModLoader_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded || _busy || _loaderVersionsLoading)
+        if (!IsLoaded || _busy || _loaderVersionsLoading || _profilesLoading)
             return;
 
         UpdateLoaderDescription();
         await LoadLoaderVersionsAsync();
+        SaveActiveProfileFromUi();
     }
 
-    private async Task LoadLoaderVersionsAsync()
+    private async Task LoadLoaderVersionsAsync(string? preferredVersion = null)
     {
         if (_busy || ModLoaderComboBox.SelectedItem is not ComboBoxItem selected)
             return;
@@ -268,7 +280,8 @@ public partial class MainWindow : Window
 
         try
         {
-            var versions = await _launcherService.GetLoaderVersionsAsync(loaderType, minecraftVersion);
+            var profileId = _profileStore.ActiveProfile.Id;
+            var versions = await _launcherService.GetLoaderVersionsAsync(loaderType, minecraftVersion, profileId);
             foreach (var version in versions)
             {
                 ModLoaderVersionComboBox.Items.Add(new ComboBoxItem
@@ -279,7 +292,16 @@ public partial class MainWindow : Window
             }
 
             if (ModLoaderVersionComboBox.Items.Count > 0)
-                ModLoaderVersionComboBox.SelectedIndex = 0;
+            {
+                var preferredIndex = string.IsNullOrWhiteSpace(preferredVersion)
+                    ? -1
+                    : ModLoaderVersionComboBox.Items
+                        .Cast<ComboBoxItem>()
+                        .ToList()
+                        .FindIndex(item => string.Equals(
+                            item.Tag?.ToString(), preferredVersion, StringComparison.OrdinalIgnoreCase));
+                ModLoaderVersionComboBox.SelectedIndex = preferredIndex >= 0 ? preferredIndex : 0;
+            }
             else
                 ModLoaderNoteText.Text = $"Для {loaderType} нет доступных версий Minecraft {minecraftVersion}.";
         }
@@ -298,7 +320,173 @@ public partial class MainWindow : Window
             ModLoaderVersionComboBox.IsEnabled = ModLoaderVersionComboBox.Items.Count > 0;
             UpdateLoaderDescription();
             UpdatePlayButtonState();
+            if (!_profilesLoading)
+                SaveActiveProfileFromUi();
         }
+    }
+
+    private void PopulateProfiles(string? selectProfileId = null)
+    {
+        _profilesLoading = true;
+        ProfileComboBox.Items.Clear();
+        foreach (var profile in _profileStore.Profiles)
+        {
+            ProfileComboBox.Items.Add(new ComboBoxItem
+            {
+                Content = profile.Name,
+                Tag = profile.Id
+            });
+        }
+
+        var targetId = selectProfileId ?? _profileStore.ActiveProfile.Id;
+        var selected = ProfileComboBox.Items
+            .Cast<ComboBoxItem>()
+            .FirstOrDefault(item => string.Equals(
+                item.Tag?.ToString(), targetId, StringComparison.OrdinalIgnoreCase));
+        ProfileComboBox.SelectedItem = selected ?? ProfileComboBox.Items.Cast<ComboBoxItem>().FirstOrDefault();
+        _profilesLoading = false;
+    }
+
+    private async void Profile_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_profilesLoading || !IsLoaded || _busy
+            || ProfileComboBox.SelectedItem is not ComboBoxItem selected)
+            return;
+
+        var id = selected.Tag?.ToString();
+        if (string.IsNullOrWhiteSpace(id))
+            return;
+
+        _profileStore.SetActive(id);
+        await ApplyActiveProfileAsync(_profileStore.ActiveProfile);
+    }
+
+    private async Task ApplyActiveProfileAsync(LauncherProfile profile)
+    {
+        _profilesLoading = true;
+        try
+        {
+            var gameIndex = GameVersionComboBox.Items
+                .Cast<ComboBoxItem>()
+                .ToList()
+                .FindIndex(item => string.Equals(
+                    item.Tag?.ToString(), profile.MinecraftVersion, StringComparison.OrdinalIgnoreCase));
+            if (gameIndex < 0)
+            {
+                gameIndex = GameVersionComboBox.Items
+                    .Cast<ComboBoxItem>()
+                    .ToList()
+                    .FindIndex(item => item.Tag?.ToString() == "1.21.11");
+            }
+            if (gameIndex < 0 && GameVersionComboBox.Items.Count > 0)
+                gameIndex = 0;
+
+            if (gameIndex >= 0)
+                GameVersionComboBox.SelectedIndex = gameIndex;
+
+            var loaderIndex = ModLoaderComboBox.Items
+                .Cast<ComboBoxItem>()
+                .ToList()
+                .FindIndex(item => string.Equals(
+                    item.Tag?.ToString(), profile.LoaderType, StringComparison.OrdinalIgnoreCase));
+            ModLoaderComboBox.SelectedIndex = loaderIndex >= 0 ? loaderIndex : 0;
+            UpdateLoaderDescription();
+        }
+        finally
+        {
+            _profilesLoading = false;
+        }
+
+        await LoadLoaderVersionsAsync(profile.LoaderVersion);
+    }
+
+    private void SaveActiveProfileFromUi()
+    {
+        if (_profilesLoading || _loaderVersionsLoading
+            || GameVersionComboBox.SelectedItem is not ComboBoxItem gameItem
+            || ModLoaderComboBox.SelectedItem is not ComboBoxItem loaderItem
+            || ModLoaderVersionComboBox.SelectedItem is not ComboBoxItem loaderVersionItem)
+            return;
+
+        var minecraftVersion = gameItem.Tag?.ToString() ?? gameItem.Content?.ToString() ?? "1.21.11";
+        var loaderType = loaderItem.Tag?.ToString() ?? loaderItem.Content?.ToString() ?? "Fabric";
+        var loaderVersion = loaderVersionItem.Tag?.ToString() ?? loaderVersionItem.Content?.ToString() ?? "";
+        _profileStore.UpdateActive(minecraftVersion, loaderType, loaderVersion);
+    }
+
+    private void CreateProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+            return;
+
+        var suggestedName = $"Профиль {_profileStore.Profiles.Count + 1}";
+        var name = Microsoft.VisualBasic.Interaction.InputBox(
+            "Введи название нового игрового профиля (2–24 символа).",
+            "Создать профиль",
+            suggestedName).Trim();
+
+        if (name.Length == 0)
+            return;
+
+        if (name.Length < 2 || name.Length > 24)
+        {
+            MessageBox.Show(this, "Название должно содержать от 2 до 24 символов.",
+                "Профили", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            SaveActiveProfileFromUi();
+            var profile = _profileStore.Create(
+                name,
+                GetSelectedValue(GameVersionComboBox) ?? "1.21.11",
+                GetSelectedValue(ModLoaderComboBox) ?? "Fabric",
+                GetSelectedValue(ModLoaderVersionComboBox) ?? "");
+            PopulateProfiles(profile.Id);
+            _profileStore.SetActive(profile.Id);
+            _ = ApplyActiveProfileAsync(profile);
+            StatusText.Text = $"Создан профиль «{profile.Name}».";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Профили",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void DeleteProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+            return;
+
+        var profile = _profileStore.ActiveProfile;
+        if (profile.Id == LauncherProfileStore.DefaultProfileId)
+        {
+            MessageBox.Show(this,
+                "Основной профиль нельзя удалить. Создай и удали дополнительные профили.",
+                "Профили", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var answer = MessageBox.Show(this,
+            $"Удалить профиль «{profile.Name}» из списка?\n\nФайлы игры, миры и моды останутся на диске.",
+            "Удаление профиля",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        _profileStore.DeleteActive();
+        PopulateProfiles();
+        await ApplyActiveProfileAsync(_profileStore.ActiveProfile);
+        StatusText.Text = $"Профиль «{profile.Name}» удалён из списка. Файлы сохранены.";
+    }
+
+    private static string? GetSelectedValue(ComboBox comboBox)
+    {
+        return (comboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
+               ?? (comboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
     }
 
     private void UpdateLoaderDescription()
@@ -409,8 +597,9 @@ public partial class MainWindow : Window
                          ?? "Fabric";
         var minecraftVersion = (GameVersionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
                                ?? "1.21.11";
-        var gameDirectory = _launcherService.GetGameDirectoryForLoader(loaderType, minecraftVersion);
-        var window = new ModrinthWindow(loaderType, minecraftVersion, gameDirectory) { Owner = this };
+        var profileId = _profileStore.ActiveProfile.Id;
+        var gameDirectory = _launcherService.GetGameDirectoryForLoader(loaderType, minecraftVersion, profileId);
+        var window = new ModrinthWindow(loaderType, minecraftVersion, profileId, gameDirectory) { Owner = this };
         window.ShowDialog();
     }
 
@@ -420,6 +609,7 @@ public partial class MainWindow : Window
         LoginButton.IsEnabled = !busy;
         AccountModeCombo.IsEnabled = !busy;
         OfflineUsernameBox.IsEnabled = !busy;
+        ProfileComboBox.IsEnabled = !busy;
         GameVersionComboBox.IsEnabled = !busy && GameVersionComboBox.Items.Count > 0;
         ModLoaderComboBox.IsEnabled = !busy;
         ModLoaderVersionComboBox.IsEnabled = !busy && ModLoaderVersionComboBox.Items.Count > 0;
