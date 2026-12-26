@@ -127,3 +127,103 @@ jobs:
             artifacts/installer/HolikLauncher-Setup.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish native Linux x64 application
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="0.1.${GITHUB_RUN_NUMBER}"
+          PUBLISH_DIR="$GITHUB_WORKSPACE/artifacts/HolikLauncher-linux-x64"
+          mkdir -p "$PUBLISH_DIR"
+          dotnet publish launcher/HolikLauncher.Linux/HolikLauncher.Linux.csproj \
+            --configuration Release \
+            --runtime linux-x64 \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true \
+            -p:Version="$VERSION" \
+            --output "$PUBLISH_DIR"
+          test -x "$PUBLISH_DIR/HolikLauncher" || chmod +x "$PUBLISH_DIR/HolikLauncher"
+
+      - name: Build portable archive and Debian package
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="0.1.${GITHUB_RUN_NUMBER}"
+          ROOT="$GITHUB_WORKSPACE"
+          PUBLISH_DIR="$ROOT/artifacts/HolikLauncher-linux-x64"
+          PORTABLE_DIR="$ROOT/artifacts/HolikLauncher-linux-x64-portable"
+          DEB_ROOT="$ROOT/artifacts/deb-root"
+
+          mkdir -p "$PORTABLE_DIR" "$DEB_ROOT/DEBIAN"
+          cp -a "$PUBLISH_DIR"/. "$PORTABLE_DIR"/
+          cp launcher/linux/README.md "$PORTABLE_DIR/README.md"
+          cp launcher/linux/install-user.sh "$PORTABLE_DIR/install-user.sh"
+          cp launcher/linux/holiklauncher.desktop "$PORTABLE_DIR/holiklauncher.desktop"
+          cp launcher/linux/holiklauncher.svg "$PORTABLE_DIR/holiklauncher.svg"
+          chmod +x "$PORTABLE_DIR/HolikLauncher" "$PORTABLE_DIR/install-user.sh"
+          tar -C "$ROOT/artifacts" -czf "$ROOT/artifacts/HolikLauncher-linux-x64.tar.gz" "HolikLauncher-linux-x64-portable"
+
+          mkdir -p "$DEB_ROOT/opt/holiklauncher" \
+                   "$DEB_ROOT/usr/bin" \
+                   "$DEB_ROOT/usr/share/applications" \
+                   "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps"
+          cp -a "$PUBLISH_DIR"/. "$DEB_ROOT/opt/holiklauncher"/
+          install -m 0755 launcher/linux/holiklauncher "$DEB_ROOT/usr/bin/holiklauncher"
+          install -m 0644 launcher/linux/holiklauncher.desktop "$DEB_ROOT/usr/share/applications/holiklauncher.desktop"
+          install -m 0644 launcher/linux/holiklauncher.svg "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps/holiklauncher.svg"
+
+          cat > "$DEB_ROOT/DEBIAN/control" <<EOF
+          Package: holiklauncher
+          Version: $VERSION
+          Section: games
+          Priority: optional
+          Architecture: amd64
+          Maintainer: HolikMod
+          Depends: libx11-6, libice6, libsm6, libfontconfig1
+          Description: Native Linux launcher for Minecraft and HolikMod
+           Install and launch Minecraft with Fabric, Quilt, Forge or NeoForge.
+          EOF
+
+          chmod 0755 "$DEB_ROOT/DEBIAN"
+          dpkg-deb --build --root-owner-group "$DEB_ROOT" "$ROOT/artifacts/HolikLauncher-linux-x64.deb"
+          test -s "$ROOT/artifacts/HolikLauncher-linux-x64.deb"
+          test -s "$ROOT/artifacts/HolikLauncher-linux-x64.tar.gz"
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: HolikLauncher-Linux-x64
+          path: |
+            artifacts/HolikLauncher-linux-x64.deb
+            artifacts/HolikLauncher-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach Linux packages to launcher release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: holiklauncher-v0.1.${{ github.run_number }}
+          name: HolikLauncher 0.1.${{ github.run_number }}
+          target_commitish: launcher
+          make_latest: false
+          overwrite_files: true
+          files: |
+            artifacts/HolikLauncher-linux-x64.deb
+            artifacts/HolikLauncher-linux-x64.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
