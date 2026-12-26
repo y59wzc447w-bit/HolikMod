@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=HolikLauncher
+GenericName=Minecraft Launcher
+Comment=Launch Minecraft with HolikMod
+Exec=holiklauncher
+Icon=holiklauncher
+Terminal=false
+Categories=Game;
+StartupNotify=true
