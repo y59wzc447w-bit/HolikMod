@@ -12,7 +12,6 @@ namespace HolikLauncher;
 public sealed class ModrinthService
 {
     private const string ApiBase = "https://api.modrinth.com/v2";
-    private const string MinecraftVersion = "1.21.11";
     private const int MaxDependencyDepth = 12;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -26,10 +25,19 @@ public sealed class ModrinthService
     private readonly string _manifestPath;
     private readonly string _loaderId;
     private readonly string _loaderName;
+    private readonly string _minecraftVersion;
 
-    public ModrinthService(string loaderType, string gameDirectory)
+    public ModrinthService(string loaderType, string minecraftVersion, string gameDirectory)
     {
         _loaderName = loaderType;
+        _minecraftVersion = minecraftVersion;
+        if (string.IsNullOrWhiteSpace(_minecraftVersion)
+            || _minecraftVersion.Length > 32
+            || _minecraftVersion.Any(ch => !char.IsLetterOrDigit(ch) && ch != '.' && ch != '_' && ch != '-'))
+        {
+            throw new ArgumentException("Недопустимая версия Minecraft.", nameof(minecraftVersion));
+        }
+
         _loaderId = loaderType.ToLowerInvariant() switch
         {
             "fabric" => "fabric",
@@ -43,7 +51,8 @@ public sealed class ModrinthService
             "HolikLauncher");
 
         _modsDirectory = Path.Combine(gameDirectory, "mods");
-        _manifestPath = Path.Combine(launcherDirectory, $"modrinth-installed-{_loaderId}.json");
+        var safeVersion = _minecraftVersion.Replace('.', '_');
+        _manifestPath = Path.Combine(launcherDirectory, $"modrinth-installed-{_loaderId}-{safeVersion}.json");
         Directory.CreateDirectory(_modsDirectory);
 
         _httpClient = new HttpClient
@@ -78,7 +87,7 @@ public sealed class ModrinthService
         var facets = JsonSerializer.Serialize(new[]
         {
             new[] { "project_type:mod" },
-            new[] { $"versions:{MinecraftVersion}" },
+            new[] { $"versions:{_minecraftVersion}" },
             new[] { $"categories:{_loaderId}" }
         });
 
@@ -282,7 +291,7 @@ public sealed class ModrinthService
         string projectId,
         CancellationToken cancellationToken)
     {
-        var gameVersions = Uri.EscapeDataString($"[\"{MinecraftVersion}\"]");
+        var gameVersions = Uri.EscapeDataString($"[\"{_minecraftVersion}\"]");
         var loaders = Uri.EscapeDataString(JsonSerializer.Serialize(new[] { _loaderId }));
         var url = $"{ApiBase}/project/{Uri.EscapeDataString(projectId)}/version"
                   + $"?game_versions={gameVersions}&loaders={loaders}";
@@ -294,14 +303,14 @@ public sealed class ModrinthService
             JsonOptions, cancellationToken);
 
         var selected = versions?
-            .Where(version => version.GameVersions.Contains(MinecraftVersion)
+            .Where(version => version.GameVersions.Contains(_minecraftVersion)
                               && version.Loaders.Contains(_loaderId, StringComparer.OrdinalIgnoreCase))
             .OrderBy(version => version.VersionType.Equals("release", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .ThenByDescending(version => version.DatePublished)
             .FirstOrDefault();
 
         return selected ?? throw new InvalidOperationException(
-            $"Для {projectId} не найдена версия {_loaderName} под Minecraft {MinecraftVersion}.");
+            $"Для {projectId} не найдена версия {_loaderName} под Minecraft {_minecraftVersion}.");
     }
 
     private async Task<ModrinthVersion> GetVersionByIdAsync(
@@ -320,11 +329,11 @@ public sealed class ModrinthService
 
     private void EnsureCompatible(ModrinthVersion version)
     {
-        if (!version.GameVersions.Contains(MinecraftVersion)
+        if (!version.GameVersions.Contains(_minecraftVersion)
             || !version.Loaders.Contains(_loaderId, StringComparer.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
-                $"Зависимость {version.Name} несовместима с {_loaderName} для Minecraft {MinecraftVersion}.");
+                $"Зависимость {version.Name} несовместима с {_loaderName} для Minecraft {_minecraftVersion}.");
         }
     }
 

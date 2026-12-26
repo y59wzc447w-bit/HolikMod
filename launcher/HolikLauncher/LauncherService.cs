@@ -22,7 +22,9 @@ namespace HolikLauncher;
 
 public sealed class LauncherService
 {
-    private const string MinecraftVersion = "1.21.11";
+    private const string DefaultMinecraftVersion = "1.21.11";
+    private const string MinecraftVersionManifestUrl =
+        "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
     private const string HolikModReleasesApi =
         "https://api.github.com/repos/y59wzc447w-bit/HolikMod/releases/latest";
     private const string ForgeMavenMetadata =
@@ -90,28 +92,66 @@ public sealed class LauncherService
         _session = null;
     }
 
-    public string GetGameDirectoryForLoader(string loaderType)
+    public async Task<IReadOnlyList<string>> GetMinecraftVersionsAsync(
+        CancellationToken cancellationToken = default)
     {
-        return NormalizeLoader(loaderType) switch
+        using var response = await _httpClient.GetAsync(MinecraftVersionManifestUrl, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var manifest = await JsonSerializer.DeserializeAsync<MinecraftVersionManifest>(
+            stream,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true },
+            cancellationToken);
+
+        var versions = manifest?.Versions?
+            .Where(item => item.Type.Equals("release", StringComparison.OrdinalIgnoreCase))
+            .Select(item => item.Id)
+            .Where(IsSafeMinecraftVersion)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? new List<string>();
+
+        if (versions.Count == 0)
+            throw new InvalidDataException("Список релизных версий Minecraft от Mojang пуст.");
+
+        return versions;
+    }
+
+    public string GetGameDirectoryForLoader(
+        string loaderType,
+        string minecraftVersion = DefaultMinecraftVersion)
+    {
+        var normalizedLoader = NormalizeLoader(loaderType);
+        ValidateMinecraftVersion(minecraftVersion);
+
+        // Keep the 1.21.11 profile paths so existing installations remain available.
+        if (minecraftVersion.Equals(DefaultMinecraftVersion, StringComparison.OrdinalIgnoreCase))
         {
-            "Fabric" => Path.Combine(_rootDirectory, "game"),
-            "Forge" => Path.Combine(_rootDirectory, "game-forge"),
-            "NeoForge" => Path.Combine(_rootDirectory, "game-neoforge"),
-            _ => throw new ArgumentOutOfRangeException(nameof(loaderType))
-        };
+            return normalizedLoader switch
+            {
+                "Fabric" => Path.Combine(_rootDirectory, "game"),
+                "Forge" => Path.Combine(_rootDirectory, "game-forge"),
+                "NeoForge" => Path.Combine(_rootDirectory, "game-neoforge"),
+                _ => throw new ArgumentOutOfRangeException(nameof(loaderType))
+            };
+        }
+
+        return Path.Combine(_rootDirectory, "instances", minecraftVersion, normalizedLoader.ToLowerInvariant());
     }
 
     public async Task<IReadOnlyList<string>> GetLoaderVersionsAsync(
         string loaderType,
+        string minecraftVersion,
         CancellationToken cancellationToken = default)
     {
         var normalized = NormalizeLoader(loaderType);
+        ValidateMinecraftVersion(minecraftVersion);
 
         if (normalized == "Fabric")
         {
             using var fabricHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
             var installer = new FabricInstaller(fabricHttp);
-            var loaders = await installer.GetLoaders(MinecraftVersion);
+            var loaders = await installer.GetLoaders(minecraftVersion);
             cancellationToken.ThrowIfCancellationRequested();
 
             var versions = loaders
@@ -124,7 +164,7 @@ public sealed class LauncherService
                 .ToList();
 
             if (versions.Count == 0)
-                throw new InvalidOperationException("Fabric Meta API не вернул версии Fabric Loader для Minecraft 1.21.11.");
+                throw new InvalidOperationException($"Fabric Meta API не вернул версии для Minecraft {minecraftVersion}.");
 
             return versions;
         }
@@ -133,7 +173,7 @@ public sealed class LauncherService
         {
             var xml = await _httpClient.GetStringAsync(ForgeMavenMetadata, cancellationToken);
             var document = XDocument.Parse(xml);
-            var prefix = MinecraftVersion + "-";
+            var prefix = minecraftVersion + "-";
 
             var versions = document.Descendants("version")
                 .Select(node => node.Value.Trim())
@@ -145,14 +185,14 @@ public sealed class LauncherService
                 .ToList();
 
             if (versions.Count == 0)
-                throw new InvalidOperationException("На официальном Maven Forge не найдены сборки для Minecraft 1.21.11.");
+                throw new InvalidOperationException($"На официальном Maven Forge не найдены сборки для Minecraft {minecraftVersion}.");
 
             return versions;
         }
 
-        var launcher = CreateMinecraftLauncher(GetGameDirectoryForLoader(normalized));
+        var launcher = CreateMinecraftLauncher(GetGameDirectoryForLoader(normalized, minecraftVersion));
         var neoForgeInstaller = new NeoForgeInstaller(launcher);
-        var neoForgeVersions = await neoForgeInstaller.GetForgeVersions(MinecraftVersion);
+        var neoForgeVersions = await neoForgeInstaller.GetForgeVersions(minecraftVersion);
         cancellationToken.ThrowIfCancellationRequested();
 
         var neoVersions = neoForgeVersions
@@ -162,7 +202,7 @@ public sealed class LauncherService
             .ToList();
 
         if (neoVersions.Count == 0)
-            throw new InvalidOperationException("Официальный Maven NeoForge не вернул версии для Minecraft 1.21.11.");
+            throw new InvalidOperationException($"Официальный Maven NeoForge не вернул версии для Minecraft {minecraftVersion}.");
 
         return neoVersions;
     }
@@ -171,24 +211,26 @@ public sealed class LauncherService
         int ramMb,
         string loaderType,
         string loaderVersion,
+        string minecraftVersion,
         CancellationToken cancellationToken = default)
     {
         if (_session is null)
             throw new InvalidOperationException("Сначала выбери способ входа и аккаунт.");
 
         var normalizedLoader = NormalizeLoader(loaderType);
+        ValidateMinecraftVersion(minecraftVersion);
         if (string.IsNullOrWhiteSpace(loaderVersion))
             throw new InvalidOperationException("Выбери версию загрузчика.");
 
-        var gameDirectory = GetGameDirectoryForLoader(normalizedLoader);
+        var gameDirectory = GetGameDirectoryForLoader(normalizedLoader, minecraftVersion);
         var minecraftPath = new MinecraftPath(gameDirectory);
         var minecraftLauncher = CreateMinecraftLauncher(gameDirectory);
         Directory.CreateDirectory(Path.Combine(gameDirectory, "mods"));
 
         cancellationToken.ThrowIfCancellationRequested();
-        StatusChanged?.Invoke($"Устанавливаем Minecraft {MinecraftVersion}…");
+        StatusChanged?.Invoke($"Устанавливаем Minecraft {minecraftVersion}…");
         ProgressChanged?.Invoke(2);
-        await minecraftLauncher.InstallAsync(MinecraftVersion, cancellationToken);
+        await minecraftLauncher.InstallAsync(minecraftVersion, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
         string profileName;
@@ -200,14 +242,14 @@ public sealed class LauncherService
 
             using var fabricHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
             var fabricInstaller = new FabricInstaller(fabricHttp);
-            var available = await fabricInstaller.GetLoaders(MinecraftVersion);
+            var available = await fabricInstaller.GetLoaders(minecraftVersion);
             var selected = available.FirstOrDefault(item =>
                 string.Equals(item.Version, loaderVersion, StringComparison.OrdinalIgnoreCase));
 
             if (selected is null)
-                throw new InvalidOperationException($"Fabric Loader {loaderVersion} больше не доступен для Minecraft {MinecraftVersion}.");
+                throw new InvalidOperationException($"Fabric Loader {loaderVersion} больше не доступен для Minecraft {minecraftVersion}.");
 
-            profileName = await fabricInstaller.Install(MinecraftVersion, loaderVersion, minecraftPath);
+            profileName = await fabricInstaller.Install(minecraftVersion, loaderVersion, minecraftPath);
             cancellationToken.ThrowIfCancellationRequested();
 
             await minecraftLauncher.GetAllVersionsAsync();
@@ -215,20 +257,31 @@ public sealed class LauncherService
             ProgressChanged?.Invoke(48);
             await minecraftLauncher.InstallAsync(profileName, cancellationToken);
 
-            StatusChanged?.Invoke("Скачиваем HolikMod с GitHub…");
-            ProgressChanged?.Invoke(65);
-            await InstallLatestHolikModAsync(gameDirectory, cancellationToken);
+            if (minecraftVersion.Equals(DefaultMinecraftVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                StatusChanged?.Invoke("Скачиваем HolikMod с GitHub…");
+                ProgressChanged?.Invoke(65);
+                await InstallLatestHolikModAsync(gameDirectory, cancellationToken);
+            }
+            else
+            {
+                StatusChanged?.Invoke($"HolikMod пока не поддерживает Minecraft {minecraftVersion}; устанавливаем чистый Fabric.");
+                ProgressChanged?.Invoke(65);
+            }
 
-            StatusChanged?.Invoke("Устанавливаем Fabric API…");
+            StatusChanged?.Invoke("Устанавливаем совместимую версию Fabric API…");
             ProgressChanged?.Invoke(76);
             await InstallLatestModrinthJarAsync(
                 gameDirectory,
                 "fabric-api",
                 "fabric-api",
-                "0.141.6",
+                minecraftVersion.Equals(DefaultMinecraftVersion, StringComparison.OrdinalIgnoreCase)
+                    ? "0.141.6"
+                    : "0.0.0",
+                minecraftVersion,
                 cancellationToken);
 
-            StatusChanged?.Invoke("Проверяем встроенный браузер Graphene…");
+            StatusChanged?.Invoke("Завершаем подготовку Fabric…");
             ProgressChanged?.Invoke(88);
         }
         else if (normalizedLoader == "Forge")
@@ -239,6 +292,7 @@ public sealed class LauncherService
                 minecraftLauncher,
                 gameDirectory,
                 loaderVersion,
+                minecraftVersion,
                 cancellationToken);
 
             await minecraftLauncher.GetAllVersionsAsync();
@@ -255,11 +309,11 @@ public sealed class LauncherService
             ProgressChanged?.Invoke(35);
 
             var neoForgeInstaller = new NeoForgeInstaller(minecraftLauncher);
-            var available = await neoForgeInstaller.GetForgeVersions(MinecraftVersion);
+            var available = await neoForgeInstaller.GetForgeVersions(minecraftVersion);
             if (!available.Any(item =>
                     string.Equals(item.VersionName, loaderVersion, StringComparison.OrdinalIgnoreCase)))
             {
-                throw new InvalidOperationException($"NeoForge {loaderVersion} больше не доступен для Minecraft {MinecraftVersion}.");
+                throw new InvalidOperationException($"NeoForge {loaderVersion} больше не доступен для Minecraft {minecraftVersion}.");
             }
 
             var fileProgress = new Progress<InstallerProgressChangedEventArgs>(args =>
@@ -276,7 +330,7 @@ public sealed class LauncherService
                 ProgressChanged?.Invoke(Math.Clamp(35 + args.ToRatio() * 40.0, 35, 75)));
 
             profileName = await neoForgeInstaller.Install(
-                MinecraftVersion,
+                minecraftVersion,
                 loaderVersion,
                 new NeoForgeInstallOptions
                 {
@@ -296,7 +350,7 @@ public sealed class LauncherService
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        StatusChanged?.Invoke($"Запускаем Minecraft {MinecraftVersion} ({normalizedLoader})…");
+        StatusChanged?.Invoke($"Запускаем Minecraft {minecraftVersion} ({normalizedLoader})…");
         ProgressChanged?.Invoke(96);
 
         var launchOptions = new MLaunchOption
@@ -346,9 +400,10 @@ public sealed class LauncherService
         MinecraftLauncher launcher,
         string gameDirectory,
         string forgeVersion,
+        string minecraftVersion,
         CancellationToken cancellationToken)
     {
-        var artifactVersion = $"{MinecraftVersion}-{forgeVersion}";
+        var artifactVersion = $"{minecraftVersion}-{forgeVersion}";
         var downloadUri = new Uri(
             $"https://maven.minecraftforge.net/net/minecraftforge/forge/{artifactVersion}/forge-{artifactVersion}-installer.jar");
 
@@ -397,7 +452,7 @@ public sealed class LauncherService
             throw;
         }
 
-        var baseVersion = await launcher.GetVersionAsync(MinecraftVersion, cancellationToken);
+        var baseVersion = await launcher.GetVersionAsync(minecraftVersion, cancellationToken);
         var javaPath = launcher.GetJavaPath(baseVersion) ?? launcher.GetDefaultJavaPath();
 
         if (string.IsNullOrWhiteSpace(javaPath) || !File.Exists(javaPath))
@@ -456,7 +511,34 @@ public sealed class LauncherService
                 $"Установщик Forge завершился с кодом {process.ExitCode}.\n{details}");
         }
 
-        return $"{MinecraftVersion}-forge-{forgeVersion}";
+        return $"{minecraftVersion}-forge-{forgeVersion}";
+    }
+
+    private static bool IsSafeMinecraftVersion(string? value)
+    {
+        return !string.IsNullOrWhiteSpace(value)
+               && Regex.IsMatch(value, "^[0-9A-Za-z._-]{1,32}$", RegexOptions.CultureInvariant);
+    }
+
+    private static void ValidateMinecraftVersion(string minecraftVersion)
+    {
+        if (!IsSafeMinecraftVersion(minecraftVersion))
+            throw new ArgumentException("Недопустимый идентификатор версии Minecraft.", nameof(minecraftVersion));
+    }
+
+    private sealed class MinecraftVersionManifest
+    {
+        [JsonPropertyName("versions")]
+        public List<MinecraftVersionEntry> Versions { get; set; } = new();
+    }
+
+    private sealed class MinecraftVersionEntry
+    {
+        [JsonPropertyName("id")]
+        public string Id { get; set; } = "";
+
+        [JsonPropertyName("type")]
+        public string Type { get; set; } = "";
     }
 
     private static string NormalizeLoader(string loaderType)
@@ -574,9 +656,10 @@ public sealed class LauncherService
         string projectSlug,
         string managedPrefix,
         string minimumVersion,
+        string minecraftVersion,
         CancellationToken cancellationToken)
     {
-        var gameVersions = Uri.EscapeDataString("[\"1.21.11\"]");
+        var gameVersions = Uri.EscapeDataString(JsonSerializer.Serialize(new[] { minecraftVersion }));
         var loaders = Uri.EscapeDataString("[\"fabric\"]");
         var url = $"https://api.modrinth.com/v2/project/{projectSlug}/version"
                   + $"?game_versions={gameVersions}&loaders={loaders}";
@@ -602,7 +685,7 @@ public sealed class LauncherService
         if (selectedFile is null)
         {
             throw new InvalidOperationException(
-                $"На Modrinth не найден совместимый JAR для {projectSlug} и Minecraft {MinecraftVersion}.");
+                $"На Modrinth не найден совместимый JAR для {projectSlug} и Minecraft {minecraftVersion}.");
         }
 
         var uri = new Uri(selectedFile.Url);

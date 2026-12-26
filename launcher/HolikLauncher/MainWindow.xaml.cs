@@ -11,6 +11,7 @@ public partial class MainWindow : Window
     private bool _busy;
     private bool _updateCheckRunning;
     private bool _loaderVersionsLoading;
+    private bool _minecraftVersionsLoading;
 
     public MainWindow()
     {
@@ -117,11 +118,15 @@ public partial class MainWindow : Window
         var loaderType = (ModLoaderComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString();
         var loaderVersion = (ModLoaderVersionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
                             ?? (ModLoaderVersionComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
+        var minecraftVersion = (GameVersionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
+                               ?? (GameVersionComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
 
-        if (string.IsNullOrWhiteSpace(loaderType) || string.IsNullOrWhiteSpace(loaderVersion))
+        if (string.IsNullOrWhiteSpace(minecraftVersion)
+            || string.IsNullOrWhiteSpace(loaderType)
+            || string.IsNullOrWhiteSpace(loaderVersion))
         {
             MessageBox.Show(this,
-                "Сначала выбери загрузчик и его версию.",
+                "Сначала выбери версию Minecraft, загрузчик и его версию.",
                 "HolikLauncher",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -129,15 +134,15 @@ public partial class MainWindow : Window
         }
 
         _installCancellation = new CancellationTokenSource();
-        SetBusy(true, $"Подготавливаем Minecraft {loaderType} {loaderVersion}…", allowCancel: true);
+        SetBusy(true, $"Подготавливаем Minecraft {minecraftVersion} · {loaderType} {loaderVersion}…", allowCancel: true);
         DownloadProgress.Value = 0;
 
         try
         {
             await _launcherService.InstallAndLaunchAsync(
-                ramMb, loaderType, loaderVersion, _installCancellation.Token);
+                ramMb, loaderType, loaderVersion, minecraftVersion, _installCancellation.Token);
             StatusText.Text = "Minecraft запущен!";
-            ProgressLabel.Text = $"Minecraft 1.21.11 · {loaderType} {loaderVersion}";
+            ProgressLabel.Text = $"Minecraft {minecraftVersion} · {loaderType} {loaderVersion}";
         }
         catch (OperationCanceledException)
         {
@@ -176,8 +181,64 @@ public partial class MainWindow : Window
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         Loaded -= MainWindow_Loaded;
+        await LoadMinecraftVersionsAsync();
         await LoadLoaderVersionsAsync();
         await CheckForUpdatesAsync(interactive: false);
+    }
+
+    private async void GameVersion_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _busy || _minecraftVersionsLoading)
+            return;
+
+        UpdateLoaderDescription();
+        await LoadLoaderVersionsAsync();
+    }
+
+    private async Task LoadMinecraftVersionsAsync()
+    {
+        _minecraftVersionsLoading = true;
+        GameVersionComboBox.Items.Clear();
+        GameVersionComboBox.IsEnabled = false;
+        ModLoaderVersionComboBox.Items.Clear();
+        ModLoaderVersionComboBox.IsEnabled = false;
+        ModLoaderNoteText.Text = "Получаем список официальных версий Minecraft…";
+        UpdatePlayButtonState();
+
+        try
+        {
+            var versions = await _launcherService.GetMinecraftVersionsAsync();
+            foreach (var version in versions)
+            {
+                GameVersionComboBox.Items.Add(new ComboBoxItem
+                {
+                    Content = version,
+                    Tag = version
+                });
+            }
+
+            if (GameVersionComboBox.Items.Count == 0)
+                throw new InvalidOperationException("Официальный манифест Mojang не вернул релизные версии.");
+
+            GameVersionComboBox.SelectedIndex = 0;
+        }
+        catch (Exception ex)
+        {
+            ModLoaderNoteText.Text = "Не удалось получить версии Minecraft.";
+            MessageBox.Show(this,
+                "Не удалось загрузить список версий Minecraft с серверов Mojang. Проверь интернет и повтори попытку.\\n\\n"
+                + ex.Message,
+                "Версии Minecraft",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _minecraftVersionsLoading = false;
+            GameVersionComboBox.IsEnabled = GameVersionComboBox.Items.Count > 0;
+            UpdateLoaderDescription();
+            UpdatePlayButtonState();
+        }
     }
 
     private async void ModLoader_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -194,16 +255,20 @@ public partial class MainWindow : Window
         if (_busy || ModLoaderComboBox.SelectedItem is not ComboBoxItem selected)
             return;
 
+        if (GameVersionComboBox.SelectedItem is not ComboBoxItem gameItem)
+            return;
+
         var loaderType = selected.Tag?.ToString() ?? selected.Content?.ToString() ?? "Fabric";
+        var minecraftVersion = gameItem.Tag?.ToString() ?? gameItem.Content?.ToString() ?? "";
         _loaderVersionsLoading = true;
         ModLoaderVersionComboBox.Items.Clear();
         ModLoaderVersionComboBox.IsEnabled = false;
-        ModLoaderNoteText.Text = $"Получаем доступные версии {loaderType} для Minecraft 1.21.11…";
+        ModLoaderNoteText.Text = $"Получаем версии {loaderType} для Minecraft {minecraftVersion}…";
         UpdatePlayButtonState();
 
         try
         {
-            var versions = await _launcherService.GetLoaderVersionsAsync(loaderType);
+            var versions = await _launcherService.GetLoaderVersionsAsync(loaderType, minecraftVersion);
             foreach (var version in versions)
             {
                 ModLoaderVersionComboBox.Items.Add(new ComboBoxItem
@@ -216,7 +281,7 @@ public partial class MainWindow : Window
             if (ModLoaderVersionComboBox.Items.Count > 0)
                 ModLoaderVersionComboBox.SelectedIndex = 0;
             else
-                ModLoaderNoteText.Text = $"Для {loaderType} пока нет доступных версий Minecraft 1.21.11.";
+                ModLoaderNoteText.Text = $"Для {loaderType} нет доступных версий Minecraft {minecraftVersion}.";
         }
         catch (Exception ex)
         {
@@ -240,12 +305,18 @@ public partial class MainWindow : Window
     {
         var loaderType = (ModLoaderComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
                          ?? "Fabric";
+        var minecraftVersion = (GameVersionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
+                               ?? "1.21.11";
+        var isHolikModCompatible = loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
+                                  && minecraftVersion.Equals("1.21.11", StringComparison.OrdinalIgnoreCase);
 
-        ModLoaderNoteText.Text = loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
-            ? "HolikMod, Fabric API и встроенный Graphene Browser работают с Fabric."
-            : $"{loaderType}: отдельная папка игры. HolikMod пока доступен только на Fabric.";
+        ModLoaderNoteText.Text = isHolikModCompatible
+            ? "HolikMod, Fabric API и встроенный Graphene Browser доступны для этой сборки."
+            : loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
+                ? $"Чистый Fabric для Minecraft {minecraftVersion}. HolikMod пока доступен только для 1.21.11."
+                : $"{loaderType} для Minecraft {minecraftVersion}. HolikMod пока доступен только на Fabric 1.21.11.";
 
-        PlayButton.Content = loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
+        PlayButton.Content = isHolikModCompatible
             ? "УСТАНОВИТЬ HOLIKMOD И ИГРАТЬ  →"
             : $"УСТАНОВИТЬ {loaderType.ToUpperInvariant()} И ИГРАТЬ  →";
     }
@@ -254,6 +325,7 @@ public partial class MainWindow : Window
     {
         PlayButton.IsEnabled = !_busy
                                && _launcherService.IsAuthenticated
+                               && GameVersionComboBox.SelectedItem is ComboBoxItem
                                && ModLoaderVersionComboBox.SelectedItem is ComboBoxItem;
     }
 
@@ -335,8 +407,10 @@ public partial class MainWindow : Window
     {
         var loaderType = (ModLoaderComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
                          ?? "Fabric";
-        var gameDirectory = _launcherService.GetGameDirectoryForLoader(loaderType);
-        var window = new ModrinthWindow(loaderType, gameDirectory) { Owner = this };
+        var minecraftVersion = (GameVersionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
+                               ?? "1.21.11";
+        var gameDirectory = _launcherService.GetGameDirectoryForLoader(loaderType, minecraftVersion);
+        var window = new ModrinthWindow(loaderType, minecraftVersion, gameDirectory) { Owner = this };
         window.ShowDialog();
     }
 
@@ -346,6 +420,7 @@ public partial class MainWindow : Window
         LoginButton.IsEnabled = !busy;
         AccountModeCombo.IsEnabled = !busy;
         OfflineUsernameBox.IsEnabled = !busy;
+        GameVersionComboBox.IsEnabled = !busy && GameVersionComboBox.Items.Count > 0;
         ModLoaderComboBox.IsEnabled = !busy;
         ModLoaderVersionComboBox.IsEnabled = !busy && ModLoaderVersionComboBox.Items.Count > 0;
         UpdatePlayButtonState();

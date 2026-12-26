@@ -12,6 +12,7 @@ public partial class ModrinthWindow : Window
 
     private readonly ModrinthService _modrinthService;
     private readonly string _loaderType;
+    private readonly string _minecraftVersion;
     private int _nextOffset;
     private int _totalHits;
     private bool _busy;
@@ -19,13 +20,14 @@ public partial class ModrinthWindow : Window
     public ObservableCollection<ModrinthProject> Projects { get; } = new();
     public ObservableCollection<InstalledMod> InstalledMods { get; } = new();
 
-    public ModrinthWindow(string loaderType, string gameDirectory)
+    public ModrinthWindow(string loaderType, string minecraftVersion, string gameDirectory)
     {
         _loaderType = loaderType;
-        _modrinthService = new ModrinthService(loaderType, gameDirectory);
+        _minecraftVersion = minecraftVersion;
+        _modrinthService = new ModrinthService(loaderType, minecraftVersion, gameDirectory);
 
         InitializeComponent();
-        CatalogDescriptionText.Text = $"Каталог модов {loaderType} • Minecraft 1.21.11";
+        CatalogDescriptionText.Text = $"Каталог модов {loaderType} • Minecraft {minecraftVersion}";
         DataContext = this;
         Loaded += async (_, _) =>
         {
