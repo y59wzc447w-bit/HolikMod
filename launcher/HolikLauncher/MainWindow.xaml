@@ -105,10 +105,10 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,5,0,5">
-                        <TextBlock Text="HOLIKMOD" FontSize="54" FontWeight="Black"
+                        <TextBlock Text="HOLIKMOD" FontSize="72" FontWeight="Black"
                                    Foreground="#F4F5F7"
                                    TextWrapping="NoWrap"
-                                   TextTrimming="CharacterEllipsis" MaxWidth="460" />
+                                   TextTrimming="None" MaxWidth="520" />
                         <TextBlock Text="PVP HUD  •  EVENT TRACKER  •  TNT RADAR"
                                    FontSize="10" Foreground="#A78BFA" FontWeight="Bold" Margin="2,6,0,0" />
                         <TextBlock Text="Установка выбранной версии Minecraft с выбором Fabric, Quilt, Forge или NeoForge. HolikMod и Graphene доступны в совместимой Fabric-сборке 1.21.11."
