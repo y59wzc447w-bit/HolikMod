@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace HolikLauncher;
 
@@ -55,6 +57,35 @@ public partial class MainWindow : Window
                 DownloadProgress.Value = Math.Clamp(value, 0, 100);
                 ProgressLabel.Text = $"{DownloadProgress.Value:0}%";
             });
+    }
+
+    private void HolikModTitlePanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is not FrameworkElement panel || panel.ActualWidth <= 0)
+            return;
+
+        var availableWidth = Math.Min(panel.ActualWidth, HolikModTitleTextBlock.MaxWidth);
+        if (availableWidth <= 0)
+            return;
+
+        var typeface = new Typeface(
+            HolikModTitleTextBlock.FontFamily,
+            HolikModTitleTextBlock.FontStyle,
+            HolikModTitleTextBlock.FontWeight,
+            HolikModTitleTextBlock.FontStretch);
+
+        var measuredText = new FormattedText(
+            HolikModTitleTextBlock.Text ?? "HOLIKMOD",
+            CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight,
+            typeface,
+            1,
+            HolikModTitleTextBlock.Foreground,
+            VisualTreeHelper.GetDpi(HolikModTitleTextBlock).PixelsPerDip);
+
+        // Fill 92% of the real available width while preserving the original font proportions.
+        var fittedFontSize = availableWidth * 0.92 / Math.Max(1, measuredText.Width);
+        HolikModTitleTextBlock.FontSize = Math.Clamp(fittedFontSize, 20, 110);
     }
 
     private async void AccountMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
