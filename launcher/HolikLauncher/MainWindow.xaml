@@ -109,7 +109,7 @@
                                    TextTrimming="CharacterEllipsis" MaxWidth="460" />
                         <TextBlock Text="PVP HUD  •  EVENT TRACKER  •  TNT RADAR"
                                    FontSize="10" Foreground="#A78BFA" FontWeight="Bold" Margin="2,6,0,0" />
-                        <TextBlock Text="Установка выбранной версии Minecraft с выбором Fabric, Forge или NeoForge. HolikMod и Graphene доступны в совместимой Fabric-сборке 1.21.11."
+                        <TextBlock Text="Установка выбранной версии Minecraft с выбором Fabric, Quilt, Forge или NeoForge. HolikMod и Graphene доступны в совместимой Fabric-сборке 1.21.11."
                                    FontSize="13" Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" MaxWidth="520" Margin="2,20,0,0" />
                     </StackPanel>
@@ -150,6 +150,7 @@
                                           SelectionChanged="ModLoader_SelectionChanged"
                                           Style="{StaticResource DarkComboBoxStyle}">
                                     <ComboBoxItem Content="Fabric" Tag="Fabric" />
+                                    <ComboBoxItem Content="Quilt" Tag="Quilt" />
                                     <ComboBoxItem Content="Forge" Tag="Forge" />
                                     <ComboBoxItem Content="NeoForge" Tag="NeoForge" />
                                 </ComboBox>
@@ -184,7 +185,9 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="8" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Button x:Name="PlayButton"
@@ -194,10 +197,15 @@
                                     IsEnabled="False"
                                     Click="Play_Click" />
                             <Button Grid.Column="2"
-                                    Content="МОДЫ / MODRINTH"
+                                    Content="МОДЫ"
                                     Style="{StaticResource SecondaryButtonStyle}"
-                                    Padding="18,16"
+                                    Padding="14,16"
                                     Click="Modrinth_Click" />
+                            <Button Grid.Column="4"
+                                    Content="КОНТЕНТ"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="14,16"
+                                    Click="ContentTools_Click" />
                         </Grid>
                     </StackPanel>
                 </Grid>
@@ -209,12 +217,23 @@
                         BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
                         Padding="16">
                     <StackPanel>
-                        <TextBlock Text="СБОРКА" FontSize="10" FontWeight="Bold"
+                        <TextBlock Text="СБОРКИ HOLIKMOD" FontSize="10" FontWeight="Bold"
                                    Foreground="{StaticResource MutedBrush}" />
-                        <TextBlock Text="HolikMod" FontSize="23" FontWeight="Bold"
-                                   Margin="0,12,0,2" />
-                        <TextBlock Text="Последняя версия с GitHub"
-                                   FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                        <ComboBox x:Name="HolikModBuildComboBox"
+                                  Width="260" HorizontalAlignment="Left"
+                                  Margin="0,12,0,0" IsEnabled="False"
+                                  SelectionChanged="HolikModBuild_SelectionChanged"
+                                  Style="{StaticResource DarkComboBoxStyle}" />
+                        <TextBlock x:Name="HolikModBuildInfoText"
+                                   Text="Загружаем список сборок GitHub…"
+                                   FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,7,0,0" />
+                        <Button x:Name="RefreshHolikModBuildsButton"
+                                Content="ОБНОВИТЬ СПИСОК"
+                                HorizontalAlignment="Left"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="11,8" Margin="0,10,0,0"
+                                Click="RefreshHolikModBuilds_Click" />
                         <Border Background="{StaticResource PanelLightBrush}"
                                 CornerRadius="9" Padding="10" Margin="0,14,0,0">
                             <StackPanel>
