@@ -740,7 +740,7 @@ public sealed class LauncherService
         {
             foreach (var directory in pathValue.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             {
-                foreach (var executable in new[] { "javaw.exe", "java.exe" })
+                foreach (var executable in GetJavaExecutableNames())
                 {
                     try
                     {
