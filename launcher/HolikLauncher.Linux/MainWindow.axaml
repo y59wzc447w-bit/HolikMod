@@ -1,0 +1,203 @@
+<Window
+    x:Class="HolikLauncher.Linux.MainWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="HolikLauncher for Linux"
+    Width="1160"
+    Height="820"
+    MinWidth="940"
+    MinHeight="700"
+    Background="#11141D"
+    Foreground="#F4F5F7"
+    WindowStartupLocation="CenterScreen">
+
+  <Window.Styles>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="#9AA3B5" />
+    </Style>
+    <Style Selector="TextBlock.kicker">
+      <Setter Property="Foreground" Value="#A78BFA" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.section-title">
+      <Setter Property="Foreground" Value="#DDE2EC" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="Background" Value="#28203D" />
+      <Setter Property="Foreground" Value="#F8F7FF" />
+      <Setter Property="BorderBrush" Value="#51416F" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="14,11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="CornerRadius" Value="9" />
+    </Style>
+    <Style Selector="Button:pointerover">
+      <Setter Property="Background" Value="#392B56" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#7C3AED" />
+      <Setter Property="BorderBrush" Value="#8B5CF6" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.primary:pointerover">
+      <Setter Property="Background" Value="#6D28D9" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Background" Value="#202635" />
+      <Setter Property="Foreground" Value="#F4F5F7" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Background" Value="#202635" />
+      <Setter Property="Foreground" Value="#F4F5F7" />
+      <Setter Property="BorderBrush" Value="#394255" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="Foreground" Value="#DDE2EC" />
+    </Style>
+  </Window.Styles>
+
+  <Grid Margin="24" RowDefinitions="Auto,*" ColumnDefinitions="*,320"
+        ColumnSpacing="16" RowSpacing="16">
+    <Grid Grid.Row="0" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto">
+      <Border Width="46" Height="46" CornerRadius="13" Background="#7C3AED"
+              VerticalAlignment="Center">
+        <TextBlock Text="H" FontSize="28" FontWeight="Black"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center" Spacing="1">
+        <TextBlock Text="HOLIK" FontSize="20" FontWeight="Black" />
+        <TextBlock Text="LAUNCHER  •  LINUX" FontSize="10" Foreground="#9AA3B5"
+                   FontWeight="SemiBold" />
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
+                  VerticalAlignment="Center">
+        <TextBlock x:Name="AccountText" Text="Не выполнен вход"
+                   Foreground="#AEB7C8" VerticalAlignment="Center" />
+        <ComboBox x:Name="AccountModeBox" Width="170" />
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="1" Grid.Column="0" Background="#191E2B"
+            BorderBrush="#2B3344" BorderThickness="1" CornerRadius="20" Padding="24">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="17">
+          <Border Background="#28203D" CornerRadius="8" Padding="10,5"
+                  HorizontalAlignment="Left">
+            <TextBlock Text="NATIVE LINUX CLIENT" Foreground="#C4B5FD"
+                       FontSize="10" FontWeight="Bold" />
+          </Border>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Время играть." FontSize="36" FontWeight="Bold" />
+            <TextBlock Text="Твой Minecraft. Твои настройки. Твой HolikMod."
+                       FontSize="13" Foreground="#9AA3B5" />
+          </StackPanel>
+
+          <StackPanel Spacing="2">
+            <TextBlock x:Name="HolikModTitleTextBlock" Text="HOLIKMOD"
+                       FontSize="54" FontWeight="Black" Foreground="#F4F5F7"
+                       TextWrapping="NoWrap" />
+            <TextBlock Text="PVP HUD  •  EVENT TRACKER  •  TNT RADAR"
+                       Classes="kicker" Margin="2,0,0,0" />
+          </StackPanel>
+
+          <TextBlock Text="АККАУНТ MINECRAFT" Classes="section-title" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBox x:Name="OfflineUsernameBox" Watermark="Ник для оффлайн-профиля" />
+            <Button x:Name="LoginButton" Grid.Column="1" Content="ВОЙТИ" />
+          </Grid>
+          <TextBlock x:Name="LoginHintText"
+                     Text="Microsoft — для лицензионного аккаунта. Оффлайн — для серверов online-mode=false."
+                     Classes="muted" FontSize="11" TextWrapping="Wrap" />
+
+          <TextBlock Text="ИГРОВОЙ ПРОФИЛЬ" Classes="section-title" />
+          <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto" RowSpacing="10">
+            <StackPanel Grid.Column="0" Spacing="6">
+              <TextBlock Text="ВЕРСИЯ MINECRAFT" FontSize="9" Classes="muted" FontWeight="Bold" />
+              <ComboBox x:Name="MinecraftVersionBox" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="6">
+              <TextBlock Text="ЗАГРУЗЧИК" FontSize="9" Classes="muted" FontWeight="Bold" />
+              <ComboBox x:Name="LoaderBox" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="0" Spacing="6">
+              <TextBlock Text="ВЕРСИЯ ЗАГРУЗЧИКА" FontSize="9" Classes="muted" FontWeight="Bold" />
+              <ComboBox x:Name="LoaderVersionBox" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="2" Spacing="6">
+              <TextBlock Text="ОПЕРАТИВНАЯ ПАМЯТЬ" FontSize="9" Classes="muted" FontWeight="Bold" />
+              <TextBox x:Name="RamBox" Text="4096" />
+            </StackPanel>
+          </Grid>
+
+          <TextBlock Text="JAVA (ОСТАВЬ ПУСТЫМ ДЛЯ АВТОВЫБОРА)" Classes="section-title" />
+          <TextBox x:Name="JavaPathBox" Watermark="/usr/lib/jvm/.../bin/java" />
+          <CheckBox x:Name="FullScreenCheckBox" Content="Полноэкранный режим" />
+          <CheckBox x:Name="SkipHolikModCheckBox" Content="Не устанавливать HolikMod автоматически" />
+
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <Button x:Name="PlayButton" Classes="primary" Content="УСТАНОВИТЬ И ИГРАТЬ  →" />
+            <Button x:Name="HolikModActionButton" Grid.Column="1"
+                    Content="УДАЛИТЬ HOLIKMOD" IsVisible="False" />
+            <Button x:Name="CancelButton" Grid.Column="2"
+                    Content="ОТМЕНА" IsVisible="False" />
+          </Grid>
+
+          <ProgressBar x:Name="DownloadProgress" Minimum="0" Maximum="100"
+                       Value="0" Height="7" Foreground="#8B5CF6" />
+          <TextBlock x:Name="StatusText" Text="Готов к настройке"
+                     FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock x:Name="ProgressLabel" Text="Загрузка списка Minecraft…"
+                     Classes="muted" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="14">
+      <Border Background="#191E2B" BorderBrush="#2B3344" BorderThickness="1"
+              CornerRadius="18" Padding="17">
+        <StackPanel Spacing="10">
+          <TextBlock Text="СБОРКИ HOLIKMOD" Classes="section-title" />
+          <ComboBox x:Name="HolikModBuildBox" />
+          <TextBlock x:Name="HolikModBuildInfoText"
+                     Text="Загружаем список сборок GitHub…"
+                     Classes="muted" FontSize="11" TextWrapping="Wrap" />
+          <Button x:Name="RefreshBuildsButton" Content="ОБНОВИТЬ СПИСОК"
+                  HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="#191E2B" BorderBrush="#2B3344" BorderThickness="1"
+              CornerRadius="18" Padding="17">
+        <StackPanel Spacing="10">
+          <TextBlock Text="В КОМПЛЕКТЕ" Classes="section-title" />
+          <TextBlock Text="✓  Minecraft Java Edition" />
+          <TextBlock Text="✓  Fabric / Quilt / Forge / NeoForge" />
+          <TextBlock Text="✓  HolikMod для Fabric 1.21.11" />
+          <TextBlock Text="✓  Загрузка Fabric API" />
+          <TextBlock Text="✓  Оффлайн-профиль" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="#191E2B" BorderBrush="#2B3344" BorderThickness="1"
+              CornerRadius="18" Padding="17">
+        <StackPanel Spacing="8">
+          <TextBlock Text="LINUX" Classes="section-title" />
+          <TextBlock Text="Нативное приложение для Linux x64."
+                     TextWrapping="Wrap" />
+          <TextBlock Text="Для запуска Minecraft нужна установленная Java подходящей версии."
+                     Classes="muted" FontSize="11" TextWrapping="Wrap" />
+          <TextBlock Text="Настройки и профили хранятся отдельно в домашней папке пользователя."
+                     Classes="muted" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</Window>
