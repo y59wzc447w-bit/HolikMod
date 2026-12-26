@@ -491,6 +491,10 @@ public sealed class LauncherService
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        StatusChanged?.Invoke("Определяем Java для Minecraft…");
+        var resolvedJavaPath = await ResolveJavaPathAsync(
+            minecraftLauncher, minecraftVersion, javaPath, cancellationToken);
+
         StatusChanged?.Invoke($"Запускаем Minecraft {minecraftVersion} ({normalizedLoader})…");
         ProgressChanged?.Invoke(96);
 
@@ -499,7 +503,7 @@ public sealed class LauncherService
             Session = _session,
             MinimumRamMb = Math.Min(1024, ramMb / 2),
             MaximumRamMb = ramMb,
-            JavaPath = javaPath,
+            JavaPath = resolvedJavaPath,
             FullScreen = fullScreen,
             VersionType = $"HolikLauncher-{normalizedLoader}"
         };
@@ -515,6 +519,120 @@ public sealed class LauncherService
 
         ProgressChanged?.Invoke(100);
         StatusChanged?.Invoke("Minecraft запущен!");
+    }
+
+    private async Task<string> ResolveJavaPathAsync(
+        MinecraftLauncher launcher,
+        string minecraftVersion,
+        string? preferredJavaPath,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(preferredJavaPath))
+        {
+            var selected = Path.GetFullPath(preferredJavaPath);
+            if (File.Exists(selected))
+                return selected;
+
+            throw new InvalidOperationException(
+                $"Указанный в настройках файл Java не найден: {selected}");
+        }
+
+        string? managedJavaPath = null;
+        string? defaultJavaPath = null;
+
+        try
+        {
+            var version = await launcher.GetVersionAsync(minecraftVersion, cancellationToken);
+            managedJavaPath = launcher.GetJavaPath(version);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            // If the launcher-managed runtime is unavailable, try its default and system Java.
+        }
+
+        try
+        {
+            defaultJavaPath = launcher.GetDefaultJavaPath();
+        }
+        catch
+        {
+            // Continue with JAVA_HOME and PATH.
+        }
+
+        var candidates = new[]
+        {
+            managedJavaPath,
+            defaultJavaPath,
+            FindSystemJavaPath()
+        };
+
+        foreach (var candidate in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+                continue;
+
+            try
+            {
+                var fullPath = Path.GetFullPath(candidate);
+                var fileName = Path.GetFileName(fullPath);
+                if (File.Exists(fullPath)
+                    && (fileName.Equals("java.exe", StringComparison.OrdinalIgnoreCase)
+                        || fileName.Equals("javaw.exe", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return fullPath;
+                }
+            }
+            catch
+            {
+                // Ignore unusable candidates and continue to the next source.
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Не удалось автоматически найти Java для Minecraft {minecraftVersion}.\n\n"
+            + "Открой «Настройки» → «Java» и выбери javaw.exe или java.exe, "
+            + "либо установи Java, подходящую для выбранной версии Minecraft.");
+    }
+
+    private static string? FindSystemJavaPath()
+    {
+        var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (!string.IsNullOrWhiteSpace(javaHome))
+        {
+            foreach (var executable in new[] { "javaw.exe", "java.exe" })
+            {
+                var candidate = Path.Combine(javaHome, "bin", executable);
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+        }
+
+        var pathValue = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(pathValue))
+        {
+            foreach (var directory in pathValue.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                foreach (var executable in new[] { "javaw.exe", "java.exe" })
+                {
+                    try
+                    {
+                        var candidate = Path.Combine(directory.Trim(), executable);
+                        if (File.Exists(candidate))
+                            return candidate;
+                    }
+                    catch
+                    {
+                        // Ignore malformed PATH entries.
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     private MinecraftLauncher CreateMinecraftLauncher(string gameDirectory)
