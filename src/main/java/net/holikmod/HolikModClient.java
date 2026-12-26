@@ -81,10 +81,6 @@ public final class HolikModClient implements ClientModInitializer {
                 Identifier.fromNamespaceAndPath("holikmod", "tnt_hud"),
                 TntHud::renderHud
         );
-        HudElementRegistry.addLast(
-                Identifier.fromNamespaceAndPath("holikmod", "keystrokes"),
-                KeystrokesHud::renderHud
-        );
 
         ClientReceiveMessageEvents.GAME.register(
                 (message, overlay) -> EventMarker.handleMessage(message.getString())
@@ -114,7 +110,6 @@ public final class HolikModClient implements ClientModInitializer {
             UpdateManager.flushNotification(client);
             EventMarker.tick(client);
             TntHud.tick(client);
-            KeystrokesHud.tick(client);
         });
         UpdateManager.checkForUpdates();
     }
