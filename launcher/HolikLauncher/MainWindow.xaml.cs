@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         LauncherVersionText.Text = $"v{_updateService.CurrentVersion}";
+        FooterVersionText.Text = $"HolikLauncher v{_updateService.CurrentVersion}";
         UpdateStatusText.Text = "Автопроверка при запуске";
         Loaded += MainWindow_Loaded;
         UpdateLoaderDescription();
@@ -235,9 +236,25 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ModLoaderNoteText.Text = "Не удалось получить версии Minecraft.";
+            // Keep the saved game version selectable if Mojang's manifest is unavailable.
+            if (GameVersionComboBox.Items.Count == 0)
+            {
+                var fallbackVersion = string.IsNullOrWhiteSpace(_profileStore.ActiveProfile.MinecraftVersion)
+                    ? "1.21.11"
+                    : _profileStore.ActiveProfile.MinecraftVersion;
+                GameVersionComboBox.Items.Add(new ComboBoxItem
+                {
+                    Content = fallbackVersion,
+                    Tag = fallbackVersion
+                });
+                GameVersionComboBox.SelectedIndex = 0;
+            }
+
+            ModLoaderNoteText.Text =
+                $"Не удалось получить список версий Minecraft. Доступна версия профиля: {GetSelectedValue(GameVersionComboBox)}.";
             MessageBox.Show(this,
-                "Не удалось загрузить список версий Minecraft с серверов Mojang. Проверь интернет и повтори попытку.\n\n"
+                "Не удалось загрузить полный список версий Minecraft с серверов Mojang. "
+                + "Сохранённая версия профиля оставлена доступной.\n\n"
                 + ex.Message,
                 "Версии Minecraft",
                 MessageBoxButton.OK,
