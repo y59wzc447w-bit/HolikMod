@@ -16,7 +16,8 @@ public partial class SettingsWindow : Window
         {
             RamMb = current.RamMb,
             JavaPath = current.JavaPath,
-            FullScreen = current.FullScreen
+            FullScreen = current.FullScreen,
+            HolikModBuildTag = current.HolikModBuildTag
         };
 
         RamComboBox.SelectedItem = RamComboBox.Items
@@ -84,7 +85,8 @@ public partial class SettingsWindow : Window
         {
             RamMb = ramMb,
             JavaPath = javaPath,
-            FullScreen = FullScreenCheckBox.IsChecked == true
+            FullScreen = FullScreenCheckBox.IsChecked == true,
+            HolikModBuildTag = Result.HolikModBuildTag
         };
         DialogResult = true;
     }
