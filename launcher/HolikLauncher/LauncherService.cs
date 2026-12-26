@@ -223,7 +223,8 @@ public sealed class LauncherService
         string loaderVersion,
         string minecraftVersion,
         string profileId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool skipHolikMod = false)
     {
         if (_session is null)
             throw new InvalidOperationException("Сначала выбери способ входа и аккаунт.");
@@ -269,11 +270,17 @@ public sealed class LauncherService
             ProgressChanged?.Invoke(48);
             await minecraftLauncher.InstallAsync(profileName, cancellationToken);
 
-            if (minecraftVersion.Equals(DefaultMinecraftVersion, StringComparison.OrdinalIgnoreCase))
+            if (minecraftVersion.Equals(DefaultMinecraftVersion, StringComparison.OrdinalIgnoreCase)
+                && !skipHolikMod)
             {
                 StatusChanged?.Invoke("Скачиваем HolikMod с GitHub…");
                 ProgressChanged?.Invoke(65);
                 await InstallLatestHolikModAsync(gameDirectory, cancellationToken);
+            }
+            else if (skipHolikMod)
+            {
+                StatusChanged?.Invoke("Пропускаем установку HolikMod по настройке.");
+                ProgressChanged?.Invoke(65);
             }
             else
             {
