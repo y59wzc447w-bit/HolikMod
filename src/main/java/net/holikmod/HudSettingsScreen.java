@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 
 /**
  * In-game control panel for HolikMod's HUD modules.
- * Open with Right Shift; every change is saved immediately.
+ * Open with F7; every change is saved immediately.
  */
 public final class HudSettingsScreen extends Screen {
     private static final int PANEL_HEIGHT = 278;
@@ -106,7 +106,7 @@ public final class HudSettingsScreen extends Screen {
                 panelY + PANEL_HEIGHT, 0xFF364453);
 
         graphics.drawCenteredString(font, "HOLIKMOD  •  HUD", width / 2, panelY + 12, 0xFFFFFFFF);
-        graphics.drawCenteredString(font, "Right Shift — HUD  •  F8 — браузер", width / 2,
+        graphics.drawCenteredString(font, "F7 — HUD  •  F8 — браузер", width / 2,
                 panelY + 30, 0xFF9EADBD);
 
         int rightX = panelX + 16 + (panelWidth - 44) / 2 + 12;
