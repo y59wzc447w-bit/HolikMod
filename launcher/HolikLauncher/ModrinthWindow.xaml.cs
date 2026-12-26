@@ -10,7 +10,8 @@ public partial class ModrinthWindow : Window
 {
     private const int PageSize = 100;
 
-    private readonly ModrinthService _modrinthService = new();
+    private readonly ModrinthService _modrinthService;
+    private readonly string _loaderType;
     private int _nextOffset;
     private int _totalHits;
     private bool _busy;
@@ -18,9 +19,13 @@ public partial class ModrinthWindow : Window
     public ObservableCollection<ModrinthProject> Projects { get; } = new();
     public ObservableCollection<InstalledMod> InstalledMods { get; } = new();
 
-    public ModrinthWindow()
+    public ModrinthWindow(string loaderType, string gameDirectory)
     {
+        _loaderType = loaderType;
+        _modrinthService = new ModrinthService(loaderType, gameDirectory);
+
         InitializeComponent();
+        CatalogDescriptionText.Text = $"Каталог модов {loaderType} • Minecraft 1.21.11";
         DataContext = this;
         Loaded += async (_, _) =>
         {
@@ -191,7 +196,7 @@ public partial class ModrinthWindow : Window
         if (mod.IsProtected)
         {
             MessageBox.Show(this,
-                "HolikMod и Fabric API нужны для основной сборки и защищены от удаления.",
+                "Этот файл является обязательной частью текущей сборки и защищён от удаления.",
                 "Modrinth",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
