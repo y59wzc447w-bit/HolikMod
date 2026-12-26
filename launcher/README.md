@@ -8,18 +8,23 @@ Windows x64 launcher for **HolikMod** on Minecraft Java 1.21.11.
 - Optional offline profile with a selectable 3–16 character nickname. Use it only on servers whose owner has configured `online-mode=false`, such as your own local test server.
 - An offline profile is not authenticated by Microsoft and cannot join online-mode servers or Realms. Those servers reject offline sessions.
 - Offline-mode servers do not verify player identity. Another person may be able to join using the same nickname, so only use this mode on trusted servers you own or administer.
-- Uses the official Minecraft version files and Fabric installer.
-- Installs a compatible Fabric Loader (0.19.3 or newer).
+- Uses official Minecraft version files and the Fabric, Forge, or NeoForge installer.
+- Lets the player select Fabric, Forge, or NeoForge and choose an available loader version for Minecraft 1.21.11.
+- Fetches Fabric and Forge versions from their official metadata and NeoForge versions from the NeoForged Maven feed.
+- Keeps Fabric, Forge, and NeoForge in separate game folders to prevent incompatible mods from mixing.
+- Installs HolikMod, Fabric API, and Graphene only for Fabric. Forge and NeoForge start as separate modded profiles without the Fabric-only HolikMod client.
 - Downloads the latest HolikMod JAR from the project's GitHub Releases.
-- Includes a built-in Modrinth catalog for searching, installing, and removing Fabric mods compatible with Minecraft 1.21.11.
+- Includes a built-in Modrinth catalog filtered for the selected loader (Fabric, Forge, or NeoForge) and Minecraft 1.21.11.
 - Loads up to 100 mods per page, with a Show More button to continue through all matching results.
 - Supports sorting by popularity, relevance, newest, recently updated, and followers.
 - Installs required Modrinth dependencies automatically and verifies downloaded JAR hashes.
 - Protects the HolikMod and Fabric API files from accidental removal. The Graphene browser dependency is bundled in the HolikMod release JAR.
 - Verifies published file checksums when available.
-- Installs into an isolated folder: `%AppData%\HolikLauncher\game`.
+- Installs into isolated folders: `%AppData%\HolikLauncher\game` (Fabric), `game-forge` (Forge), and `game-neoforge` (NeoForge).
 - Lets the player select 2, 4, 6, or 8 GB of RAM.
-- Supports cancelling installation and downloads.\n- Automatically checks for HolikLauncher updates on startup and provides a manual check button.\n- Downloads updates from dedicated HolikLauncher GitHub Releases, verifies the EXE with SHA-256, then replaces and restarts the launcher safely.
+- Supports cancelling installation and downloads.
+- Automatically checks for HolikLauncher updates on startup and provides a manual check button.
+- Downloads updates from dedicated HolikLauncher GitHub Releases, verifies the EXE with SHA-256, then replaces and restarts the launcher safely.
 - Lists installed JAR mods from the launcher's isolated mods folder.
 
 ## Account modes
