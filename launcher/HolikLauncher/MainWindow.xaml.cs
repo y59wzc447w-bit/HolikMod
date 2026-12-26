@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private bool _loaderVersionsLoading;
     private bool _minecraftVersionsLoading;
     private bool _profilesLoading;
+    private bool _holikModBuildsLoading;
 
     public MainWindow()
     {
@@ -146,12 +147,14 @@ public partial class MainWindow : Window
         {
             var profileId = _profileStore.ActiveProfile.Id;
             var skipHolikMod = SkipHolikModCheckBox.IsChecked == true;
+            var selectedBuildTag = GetSelectedValue(HolikModBuildComboBox);
             await _launcherService.InstallAndLaunchAsync(
                 ramMb, loaderType, loaderVersion, minecraftVersion, profileId,
                 _installCancellation.Token,
                 skipHolikMod: skipHolikMod,
                 javaPath: _settingsStore.Current.JavaPath,
-                fullScreen: _settingsStore.Current.FullScreen);
+                fullScreen: _settingsStore.Current.FullScreen,
+                holikModBuildTag: skipHolikMod ? null : selectedBuildTag);
             StatusText.Text = "Minecraft запущен!";
             ProgressLabel.Text = $"Minecraft {minecraftVersion} · {loaderType} {loaderVersion}";
         }
@@ -194,6 +197,7 @@ public partial class MainWindow : Window
         Loaded -= MainWindow_Loaded;
         await LoadMinecraftVersionsAsync();
         await ApplyActiveProfileAsync(_profileStore.ActiveProfile);
+        await LoadHolikModBuildsAsync();
         await CheckForUpdatesAsync(interactive: false);
     }
 
@@ -449,9 +453,103 @@ public partial class MainWindow : Window
                 ? $"Чистый Fabric для Minecraft {minecraftVersion}. HolikMod пока доступен только для 1.21.11."
                 : $"{loaderType} для Minecraft {minecraftVersion}. HolikMod пока доступен только на Fabric 1.21.11.";
 
+        var selectedBuild = GetSelectedValue(HolikModBuildComboBox);
+        if (isHolikModCompatible && !skipHolikMod && selectedBuild is not null)
+            HolikModBuildInfoText.Text = $"Выбрана {selectedBuild}. Она установится при запуске.";
+
         PlayButton.Content = isHolikModCompatible && !skipHolikMod
             ? "УСТАНОВИТЬ HOLIKMOD И ИГРАТЬ  →"
             : $"УСТАНОВИТЬ {loaderType.ToUpperInvariant()} И ИГРАТЬ  →";
+
+        UpdateHolikModBuildControls();
+    }
+
+    private void UpdateHolikModBuildControls()
+    {
+        var loaderType = GetSelectedValue(ModLoaderComboBox) ?? "Fabric";
+        var minecraftVersion = GetSelectedValue(GameVersionComboBox) ?? "1.21.11";
+        var compatible = loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
+                         && minecraftVersion.Equals("1.21.11", StringComparison.OrdinalIgnoreCase);
+        var enabled = !_busy && !_holikModBuildsLoading && compatible
+                      && SkipHolikModCheckBox.IsChecked != true
+                      && HolikModBuildComboBox.Items.Count > 0;
+        HolikModBuildComboBox.IsEnabled = enabled;
+        RefreshHolikModBuildsButton.IsEnabled = !_busy && !_holikModBuildsLoading;
+    }
+
+    private async Task LoadHolikModBuildsAsync(bool showError = false)
+    {
+        _holikModBuildsLoading = true;
+        HolikModBuildComboBox.Items.Clear();
+        HolikModBuildComboBox.IsEnabled = false;
+        RefreshHolikModBuildsButton.IsEnabled = false;
+        HolikModBuildInfoText.Text = "Загружаем опубликованные сборки HolikMod…";
+
+        try
+        {
+            var builds = await _launcherService.GetHolikModBuildsAsync();
+            foreach (var build in builds)
+            {
+                HolikModBuildComboBox.Items.Add(new ComboBoxItem
+                {
+                    Content = build.DisplayName,
+                    Tag = build.TagName
+                });
+            }
+
+            if (HolikModBuildComboBox.Items.Count == 0)
+                throw new InvalidDataException("В релизах GitHub не найдено сборок HolikMod с JAR-файлом.");
+
+            var savedTag = _settingsStore.Current.HolikModBuildTag;
+            var savedIndex = HolikModBuildComboBox.Items.Cast<ComboBoxItem>()
+                .ToList()
+                .FindIndex(item => string.Equals(
+                    item.Tag?.ToString(), savedTag, StringComparison.OrdinalIgnoreCase));
+            HolikModBuildComboBox.SelectedIndex = savedIndex >= 0 ? savedIndex : 0;
+            SaveSelectedHolikModBuild();
+        }
+        catch (Exception ex)
+        {
+            HolikModBuildInfoText.Text = "Не удалось загрузить список сборок. Можно повторить запрос.";
+            if (showError)
+            {
+                MessageBox.Show(this,
+                    "Не удалось загрузить сборки HolikMod с GitHub.\n\n" + ex.Message,
+                    "Сборки HolikMod", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            _holikModBuildsLoading = false;
+            UpdateHolikModBuildControls();
+            UpdateLoaderDescription();
+            UpdatePlayButtonState();
+        }
+    }
+
+    private void SaveSelectedHolikModBuild()
+    {
+        if (HolikModBuildComboBox.SelectedItem is not ComboBoxItem selected
+            || string.IsNullOrWhiteSpace(selected.Tag?.ToString()))
+            return;
+
+        _settingsStore.Current.HolikModBuildTag = selected.Tag.ToString()!;
+        _settingsStore.Save(_settingsStore.Current);
+        HolikModBuildInfoText.Text = $"{selected.Content} будет установлена при следующем запуске.";
+    }
+
+    private void HolikModBuild_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_holikModBuildsLoading)
+            return;
+        SaveSelectedHolikModBuild();
+    }
+
+    private async void RefreshHolikModBuilds_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _holikModBuildsLoading)
+            return;
+        await LoadHolikModBuildsAsync(showError: true);
     }
 
     private void UpdatePlayButtonState()
@@ -553,6 +651,19 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ContentTools_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+            return;
+
+        var loaderType = GetSelectedValue(ModLoaderComboBox) ?? "Fabric";
+        var minecraftVersion = GetSelectedValue(GameVersionComboBox) ?? "1.21.11";
+        var profileId = _profileStore.ActiveProfile.Id;
+        var gameDirectory = _launcherService.GetGameDirectoryForLoader(loaderType, minecraftVersion, profileId);
+        var window = new GameContentManagerWindow(gameDirectory, minecraftVersion, loaderType) { Owner = this };
+        window.ShowDialog();
+    }
+
     private void Modrinth_Click(object sender, RoutedEventArgs e)
     {
         var loaderType = (ModLoaderComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
@@ -575,6 +686,7 @@ public partial class MainWindow : Window
         GameVersionComboBox.IsEnabled = !busy && GameVersionComboBox.Items.Count > 0;
         ModLoaderComboBox.IsEnabled = !busy;
         ModLoaderVersionComboBox.IsEnabled = !busy && ModLoaderVersionComboBox.Items.Count > 0;
+        UpdateHolikModBuildControls();
         UpdatePlayButtonState();
         CancelButton.Visibility = allowCancel ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = busy && allowCancel;
