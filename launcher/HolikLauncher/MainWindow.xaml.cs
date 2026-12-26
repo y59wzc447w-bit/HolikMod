@@ -414,7 +414,7 @@ public partial class MainWindow : Window
         _profileStore.UpdateActive(minecraftVersion, loaderType, loaderVersion);
     }
 
-    private void CreateProfile_Click(object sender, RoutedEventArgs e)
+    private async void CreateProfile_Click(object sender, RoutedEventArgs e)
     {
         if (_busy)
             return;
@@ -445,7 +445,7 @@ public partial class MainWindow : Window
                 GetSelectedValue(ModLoaderVersionComboBox) ?? "");
             PopulateProfiles(profile.Id);
             _profileStore.SetActive(profile.Id);
-            _ = ApplyActiveProfileAsync(profile);
+            await ApplyActiveProfileAsync(profile);
             StatusText.Text = $"Создан профиль «{profile.Name}».";
         }
         catch (Exception ex)
