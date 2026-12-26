@@ -25,7 +25,8 @@
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="MODRINTH" FontSize="25" FontWeight="Black"
                            Foreground="#A78BFA" />
-                <TextBlock Text="Каталог модов Fabric • Minecraft 1.21.11"
+                <TextBlock x:Name="CatalogDescriptionText"
+                           Text="Каталог модов • Minecraft 1.21.11"
                            FontSize="11" Foreground="{StaticResource MutedBrush}" />
             </StackPanel>
             <Button Grid.Column="1" Content="ЗАКРЫТЬ"
