@@ -301,7 +301,7 @@ public sealed class ModrinthService
             .FirstOrDefault();
 
         return selected ?? throw new InvalidOperationException(
-            $"Для {projectId} не найдена версия Fabric под Minecraft {MinecraftVersion}.");
+            $"Для {projectId} не найдена версия {_loaderName} под Minecraft {MinecraftVersion}.");
     }
 
     private async Task<ModrinthVersion> GetVersionByIdAsync(
