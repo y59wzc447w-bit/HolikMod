@@ -57,6 +57,7 @@
                         <TextBox x:Name="OfflineUsernameBox"
                                  Width="145" Padding="7,4" Margin="0,3,0,0"
                                  Visibility="Collapsed"
+                                 TextChanged="OfflineUsername_TextChanged"
                                  Background="{StaticResource PanelLightBrush}"
                                  Foreground="{StaticResource TextBrush}"
                                  BorderBrush="{StaticResource LineBrush}"
