@@ -266,6 +266,43 @@ public sealed class LauncherService
                    modsDirectory, "HolikMod-*.jar", SearchOption.TopDirectoryOnly).Any();
     }
 
+    public string? GetInstalledHolikModFileName(string gameDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(gameDirectory))
+            return null;
+
+        var modsDirectory = Path.Combine(gameDirectory, "mods");
+        if (!Directory.Exists(modsDirectory))
+            return null;
+
+        return Directory.EnumerateFiles(
+                modsDirectory, "HolikMod-*.jar", SearchOption.TopDirectoryOnly)
+            .Select(Path.GetFileName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .OrderByDescending(name => name, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+    }
+
+    public bool IsHolikModUpdateAvailable(string gameDirectory, HolikModBuildInfo? latestBuild)
+    {
+        if (latestBuild is null)
+            return false;
+
+        var installedFileName = GetInstalledHolikModFileName(gameDirectory);
+        return installedFileName is not null
+               && !installedFileName.Equals(
+                   Path.GetFileName(latestBuild.FileName),
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
+    public async Task UpdateHolikModToLatestAsync(
+        string gameDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        await InstallHolikModBuildAsync(gameDirectory, selectedTag: null, cancellationToken);
+        ProgressChanged?.Invoke(100);
+    }
+
     public int RemoveHolikMod(string gameDirectory)
     {
         if (string.IsNullOrWhiteSpace(gameDirectory))
