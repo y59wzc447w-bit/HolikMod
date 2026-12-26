@@ -19,7 +19,7 @@ Windows x64 launcher for **HolikMod** on Minecraft Java 1.21.11.
 - Verifies published file checksums when available.
 - Installs into an isolated folder: `%AppData%\HolikLauncher\game`.
 - Lets the player select 2, 4, 6, or 8 GB of RAM.
-- Supports cancelling installation and downloads.
+- Supports cancelling installation and downloads.\n- Automatically checks for HolikLauncher updates on startup and provides a manual check button.\n- Downloads updates from dedicated HolikLauncher GitHub Releases, verifies the EXE with SHA-256, then replaces and restarts the launcher safely.
 - Lists installed JAR mods from the launcher's isolated mods folder.
 
 ## Account modes
@@ -41,6 +41,6 @@ The executable is written to `artifacts/HolikLauncher.exe`.
 
 ## GitHub Actions
 
-The workflow `.github/workflows/launcher-build.yml` builds the Windows executable whenever the `launcher` branch is updated. The published build is available as a downloadable Actions artifact.
+The workflow `.github/workflows/launcher-build.yml` builds the Windows executable whenever the `launcher` branch is updated. Each build receives a version number and is published as a dedicated `holiklauncher-v*` GitHub Release as well as an Actions artifact. Launcher releases are kept separate from HolikMod mod releases.
 
 The offline profile does not sign in to Microsoft, and the launcher never attempts to change a server's authentication configuration.
