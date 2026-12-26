@@ -205,6 +205,7 @@ public partial class MainWindow : Window
             return;
 
         UpdateLoaderDescription();
+        ShowHolikModCompatibilityWarning();
         await LoadLoaderVersionsAsync();
         SaveActiveProfileFromUi();
     }
@@ -277,6 +278,7 @@ public partial class MainWindow : Window
             return;
 
         UpdateLoaderDescription();
+        ShowHolikModCompatibilityWarning();
         await LoadLoaderVersionsAsync();
         SaveActiveProfileFromUi();
     }
@@ -511,6 +513,29 @@ public partial class MainWindow : Window
     private void SkipHolikMod_Changed(object sender, RoutedEventArgs e)
     {
         UpdateLoaderDescription();
+    }
+
+    private void ShowHolikModCompatibilityWarning()
+    {
+        if (SkipHolikModCheckBox.IsChecked == true)
+            return;
+
+        var loaderType = GetSelectedValue(ModLoaderComboBox) ?? "Fabric";
+        var minecraftVersion = GetSelectedValue(GameVersionComboBox) ?? "1.21.11";
+        var isHolikModCompatible = loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
+                                  && minecraftVersion.Equals("1.21.11", StringComparison.OrdinalIgnoreCase);
+        if (isHolikModCompatible)
+            return;
+
+        MessageBox.Show(this,
+            $"Выбрана конфигурация Minecraft {minecraftVersion} · {loaderType}.\n\n"
+            + "HolikMod поддерживает только Minecraft 1.21.11 с Fabric. "
+            + "На выбранной конфигурации HolikMod и его функции работать не будут. "
+            + "Будет установлена обычная сборка выбранной версии.\n\n"
+            + "Чтобы продолжить без HolikMod, включи галочку «Не устанавливать HolikMod».",
+            "HolikMod не поддерживается",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
     }
 
     private void UpdateLoaderDescription()
