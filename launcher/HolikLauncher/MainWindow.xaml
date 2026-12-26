@@ -200,14 +200,14 @@
                                     FontSize="14" Padding="20,16"
                                     IsEnabled="False"
                                     Click="Play_Click" />
-                            <Button x:Name="RemoveHolikModButton"
+                            <Button x:Name="HolikModActionButton"
                                     Grid.Column="2"
                                     Content="УДАЛИТЬ HOLIKMOD"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Padding="12,16"
                                     Visibility="Collapsed"
                                     IsEnabled="False"
-                                    Click="RemoveHolikMod_Click" />
+                                    Click="HolikModAction_Click" />
                             <Button Grid.Column="4"
                                     Content="МОДЫ"
                                     Style="{StaticResource SecondaryButtonStyle}"
