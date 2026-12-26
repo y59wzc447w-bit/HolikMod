@@ -1,0 +1,96 @@
+<Window x:Class="HolikLauncher.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Настройки HolikLauncher"
+        Icon="HolikLauncher.ico"
+        Width="560" Height="560"
+        MinWidth="560" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource BackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Margin="0,0,0,18">
+            <TextBlock Text="НАСТРОЙКИ" FontSize="11" FontWeight="Bold" Foreground="#A78BFA" />
+            <TextBlock Text="Параметры Minecraft" FontSize="28" FontWeight="Bold" Margin="0,6,0,3" />
+            <TextBlock Text="Память, Java и параметры запуска сохраняются после нажатия кнопки."
+                       FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Border Grid.Row="1" Background="{StaticResource PanelBrush}"
+                BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                CornerRadius="16" Padding="18">
+            <StackPanel>
+                <TextBlock Text="ПАМЯТЬ (RAM)" FontSize="10" FontWeight="Bold"
+                           Foreground="{StaticResource MutedBrush}" />
+                <ComboBox x:Name="RamComboBox" Width="180" HorizontalAlignment="Left"
+                          Margin="0,8,0,0" Style="{StaticResource DarkComboBoxStyle}">
+                    <ComboBoxItem Content="2 ГБ" Tag="2048" />
+                    <ComboBoxItem Content="3 ГБ" Tag="3072" />
+                    <ComboBoxItem Content="4 ГБ" Tag="4096" />
+                    <ComboBoxItem Content="6 ГБ" Tag="6144" />
+                    <ComboBoxItem Content="8 ГБ" Tag="8192" />
+                    <ComboBoxItem Content="10 ГБ" Tag="10240" />
+                    <ComboBoxItem Content="12 ГБ" Tag="12288" />
+                </ComboBox>
+                <TextBlock Text="Выделенная память для Minecraft. Не рекомендуется выделять всю оперативную память компьютера."
+                           FontSize="11" Foreground="{StaticResource MutedBrush}"
+                           TextWrapping="Wrap" Margin="0,7,0,18" />
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"
+                        Margin="0,0,0,16" />
+                <TextBlock Text="JAVA" FontSize="10" FontWeight="Bold"
+                           Foreground="{StaticResource MutedBrush}" />
+                <TextBlock Text="Путь к javaw.exe или java.exe" FontSize="13"
+                           FontWeight="SemiBold" Margin="0,7,0,0" />
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="JavaPathTextBox" Grid.Column="0" Padding="10,9"
+                             VerticalContentAlignment="Center"
+                             Background="{StaticResource PanelLightBrush}"
+                             Foreground="{StaticResource TextBrush}"
+                             BorderBrush="{StaticResource LineBrush}"
+                             ToolTip="Оставь пустым для автоматического выбора Java" />
+                    <Button Grid.Column="2" Content="ОБЗОР"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="14,9" Click="BrowseJava_Click" />
+                </Grid>
+                <Button Content="АВТОМАТИЧЕСКИЙ ВЫБОР JAVA"
+                        HorizontalAlignment="Left"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="12,8" Margin="0,8,0,0" Click="AutoJava_Click" />
+                <TextBlock Text="Пустое поле — лаунчер сам выберет подходящую Java для версии Minecraft."
+                           FontSize="11" Foreground="{StaticResource MutedBrush}"
+                           TextWrapping="Wrap" Margin="0,7,0,18" />
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"
+                        Margin="0,0,0,14" />
+                <TextBlock Text="ЗАПУСК" FontSize="10" FontWeight="Bold"
+                           Foreground="{StaticResource MutedBrush}" />
+                <CheckBox x:Name="FullScreenCheckBox"
+                          Content="Запускать Minecraft в полноэкранном режиме"
+                          Foreground="{StaticResource TextBrush}" FontSize="12"
+                          Margin="0,10,0,0" />
+            </StackPanel>
+        </Border>
+        <Grid Grid.Row="2" Margin="0,18,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button Content="ОТМЕНА" Grid.Column="0" HorizontalAlignment="Right"
+                    Style="{StaticResource SecondaryButtonStyle}" Padding="18,11" IsCancel="True" />
+            <Button Content="СОХРАНИТЬ" Grid.Column="2"
+                    Style="{StaticResource PrimaryButtonStyle}" Padding="22,11"
+                    Click="Save_Click" />
+        </Grid>
+    </Grid>
+</Window>
