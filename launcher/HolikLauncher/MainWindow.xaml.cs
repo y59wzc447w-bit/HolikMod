@@ -743,8 +743,8 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(loaderType) || string.IsNullOrWhiteSpace(minecraftVersion))
         {
             PlayButton.Content = "УСТАНОВИТЬ И ИГРАТЬ  →";
-            RemoveHolikModButton.Visibility = Visibility.Collapsed;
-            RemoveHolikModButton.IsEnabled = false;
+            HolikModActionButton.Visibility = Visibility.Collapsed;
+            HolikModActionButton.IsEnabled = false;
             return;
         }
 
