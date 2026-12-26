@@ -235,6 +235,7 @@ public partial class MainWindow : Window
                 holikModBuildTag: skipHolikMod ? null : selectedBuildTag);
             StatusText.Text = "Minecraft запущен!";
             ProgressLabel.Text = $"Minecraft {minecraftVersion} · {loaderType} {loaderVersion}";
+            UpdateInstallButtonState();
         }
         catch (OperationCanceledException)
         {
@@ -257,6 +258,64 @@ public partial class MainWindow : Window
             _installCancellation.Dispose();
             _installCancellation = null;
             SetBusy(false);
+        }
+    }
+
+    private void RemoveHolikMod_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+            return;
+
+        var loaderType = GetSelectedValue(ModLoaderComboBox) ?? "Fabric";
+        var minecraftVersion = GetSelectedValue(GameVersionComboBox) ?? "1.21.11";
+        if (!loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
+            || !minecraftVersion.Equals("1.21.11", StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(this,
+                "HolikMod можно удалить только из профиля Fabric для Minecraft 1.21.11.",
+                "Удаление HolikMod",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var answer = MessageBox.Show(this,
+            "Удалить только файлы HolikMod из выбранного профиля?\n\n"
+            + "Minecraft, Fabric API, Graphene и остальные моды останутся на месте. "
+            + "Автоматическая установка HolikMod будет отключена. "
+            + "Для полного эффекта закрой Minecraft перед удалением.",
+            "Удалить HolikMod",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var gameDirectory = _launcherService.GetGameDirectoryForLoader(
+                loaderType, minecraftVersion, _profileStore.ActiveProfile.Id);
+            var removedCount = _launcherService.RemoveHolikMod(gameDirectory);
+
+            SkipHolikModCheckBox.IsChecked = true;
+            SavePersistentUiState();
+            UpdateLoaderDescription();
+            UpdateInstallButtonState();
+
+            StatusText.Text = removedCount > 0
+                ? "HolikMod удалён"
+                : "Файлы HolikMod не найдены";
+            ProgressLabel.Text = removedCount > 0
+                ? $"Удалено файлов: {removedCount}. Остальные моды сохранены."
+                : "Другие файлы лаунчер не изменял.";
+            HolikModBuildInfoText.Text = "HolikMod удалён. Автоматическая установка отключена.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this,
+                "Не удалось удалить HolikMod. Закрой Minecraft и повтори попытку.\n\n" + ex.Message,
+                "Ошибка удаления HolikMod",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
     }
 
@@ -602,11 +661,45 @@ public partial class MainWindow : Window
         if (isHolikModCompatible && !skipHolikMod && selectedBuild is not null)
             HolikModBuildInfoText.Text = $"Выбрана {selectedBuild}. Она установится при запуске.";
 
-        PlayButton.Content = isHolikModCompatible && !skipHolikMod
-            ? "УСТАНОВИТЬ HOLIKMOD И ИГРАТЬ  →"
-            : $"УСТАНОВИТЬ {loaderType.ToUpperInvariant()} И ИГРАТЬ  →";
-
+        UpdateInstallButtonState();
         UpdateHolikModBuildControls();
+    }
+
+    private void UpdateInstallButtonState()
+    {
+        var loaderType = GetSelectedValue(ModLoaderComboBox);
+        var minecraftVersion = GetSelectedValue(GameVersionComboBox);
+        if (string.IsNullOrWhiteSpace(loaderType) || string.IsNullOrWhiteSpace(minecraftVersion))
+        {
+            PlayButton.Content = "УСТАНОВИТЬ И ИГРАТЬ  →";
+            RemoveHolikModButton.Visibility = Visibility.Collapsed;
+            RemoveHolikModButton.IsEnabled = false;
+            return;
+        }
+
+        var gameDirectory = _launcherService.GetGameDirectoryForLoader(
+            loaderType, minecraftVersion, _profileStore.ActiveProfile.Id);
+        var gameVersionInstalled = _launcherService.IsMinecraftVersionInstalled(
+            gameDirectory, minecraftVersion);
+
+        var compatibleWithHolikMod = loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
+                                      && minecraftVersion.Equals("1.21.11", StringComparison.OrdinalIgnoreCase);
+        var holikModInstalled = compatibleWithHolikMod
+                                && _launcherService.IsHolikModInstalled(gameDirectory);
+
+        PlayButton.Content = gameVersionInstalled
+            ? "ЗАПУСТИТЬ  →"
+            : compatibleWithHolikMod && SkipHolikModCheckBox.IsChecked != true
+                ? "УСТАНОВИТЬ HOLIKMOD И ИГРАТЬ  →"
+                : $"УСТАНОВИТЬ {loaderType.ToUpperInvariant()} И ИГРАТЬ  →";
+
+        RemoveHolikModButton.Visibility = holikModInstalled
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        RemoveHolikModButton.IsEnabled = !_busy && holikModInstalled;
+
+        if (compatibleWithHolikMod && holikModInstalled)
+            HolikModBuildInfoText.Text = "HolikMod установлен. Его можно удалить отдельной кнопкой.";
     }
 
     private void UpdateHolikModBuildControls()
@@ -832,6 +925,7 @@ public partial class MainWindow : Window
         ModLoaderComboBox.IsEnabled = !busy;
         ModLoaderVersionComboBox.IsEnabled = !busy && ModLoaderVersionComboBox.Items.Count > 0;
         UpdateHolikModBuildControls();
+        UpdateInstallButtonState();
         UpdatePlayButtonState();
         CancelButton.Visibility = allowCancel ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = busy && allowCancel;
