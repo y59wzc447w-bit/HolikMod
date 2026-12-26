@@ -117,17 +117,29 @@ public sealed class LauncherUpdateService : IDisposable
         LauncherUpdateInfo update,
         CancellationToken cancellationToken = default)
     {
-        var executablePath = Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(executablePath)
-            || !File.Exists(executablePath)
-            || !Path.GetFileName(executablePath).Equals(
-                "HolikLauncher.exe",
-                StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                "Автообновление работает для опубликованного файла HolikLauncher.exe. "
-                + "Запусти лаунчер из его EXE-файла, а не из среды разработки.");
-        }
+        var processPath = Environment.ProcessPath;
+        var entryAssemblyPath = Assembly.GetEntryAssembly()?.Location;
+        var isPublishedSingleFile = !string.IsNullOrWhiteSpace(processPath)
+                                    && File.Exists(processPath)
+                                    && Path.GetFileName(processPath).Equals(
+                                        "HolikLauncher.exe",
+                                        StringComparison.OrdinalIgnoreCase)
+                                    && string.IsNullOrWhiteSpace(entryAssemblyPath);
+
+        // A bundled release can safely replace itself. When running from Visual Studio,
+        // Rider, dotnet run, or a framework-dependent build, install the update separately
+        // instead of ever touching dotnet.exe or the IDE's output files.
+        var targetPath = isPublishedSingleFile
+            ? processPath!
+            : Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs",
+                "HolikLauncher",
+                "HolikLauncher.exe");
+
+        var targetDirectory = Path.GetDirectoryName(targetPath)
+            ?? throw new InvalidOperationException("Не удалось определить папку установки лаунчера.");
+        Directory.CreateDirectory(targetDirectory);
 
         var updateDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -198,18 +210,24 @@ if (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue) {
 }
 
 $backupPath = "$TargetPath.holik-backup"
+$targetExisted = Test-Path -LiteralPath $TargetPath
 
 try {
     if (Test-Path -LiteralPath $backupPath) {
         Remove-Item -LiteralPath $backupPath -Force
     }
 
-    Copy-Item -LiteralPath $TargetPath -Destination $backupPath -Force
+    if ($targetExisted) {
+        Copy-Item -LiteralPath $TargetPath -Destination $backupPath -Force
+    }
+
     Copy-Item -LiteralPath $UpdatePath -Destination $TargetPath -Force
 
     Start-Process -FilePath $TargetPath -WorkingDirectory (Split-Path -Parent $TargetPath)
 
-    Remove-Item -LiteralPath $backupPath -Force
+    if (Test-Path -LiteralPath $backupPath) {
+        Remove-Item -LiteralPath $backupPath -Force
+    }
     Remove-Item -LiteralPath $UpdatePath -Force
 }
 catch {
@@ -220,11 +238,20 @@ catch {
         catch {
         }
     }
-
-    try {
-        Start-Process -FilePath $TargetPath -WorkingDirectory (Split-Path -Parent $TargetPath)
+    elseif (-not $targetExisted -and (Test-Path -LiteralPath $TargetPath)) {
+        try {
+            Remove-Item -LiteralPath $TargetPath -Force
+        }
+        catch {
+        }
     }
-    catch {
+
+    if (Test-Path -LiteralPath $TargetPath) {
+        try {
+            Start-Process -FilePath $TargetPath -WorkingDirectory (Split-Path -Parent $TargetPath)
+        }
+        catch {
+        }
     }
 
     exit 1
@@ -260,7 +287,7 @@ catch {
         startInfo.ArgumentList.Add("-ParentPid");
         startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
         startInfo.ArgumentList.Add("-TargetPath");
-        startInfo.ArgumentList.Add(executablePath);
+        startInfo.ArgumentList.Add(targetPath);
         startInfo.ArgumentList.Add("-UpdatePath");
         startInfo.ArgumentList.Add(updatePath);
 
