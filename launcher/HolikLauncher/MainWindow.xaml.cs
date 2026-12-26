@@ -10,6 +10,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _installCancellation;
     private bool _busy;
     private bool _updateCheckRunning;
+    private bool _loaderVersionsLoading;
 
     public MainWindow()
     {
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
         LauncherVersionText.Text = $"v{_updateService.CurrentVersion}";
         UpdateStatusText.Text = "Автопроверка при запуске";
         Loaded += MainWindow_Loaded;
+        UpdateLoaderDescription();
         Closed += (_, _) => _updateService.Dispose();
         AccountModeCombo.SelectionChanged += AccountMode_SelectionChanged;
         UpdateAccountModeUi();
@@ -39,7 +41,7 @@ public partial class MainWindow : Window
 
         _launcherService.ClearSession();
         AccountText.Text = "Не выполнен вход";
-        PlayButton.IsEnabled = false;
+        UpdatePlayButtonState();
         UpdateAccountModeUi();
         StatusText.Text = AccountModeCombo.SelectedIndex == 1
             ? "Оффлайн-профиль: только для серверов online-mode=false"
@@ -84,7 +86,7 @@ public partial class MainWindow : Window
                 ProgressLabel.Text = "Можно запускать HolikMod";
             }
 
-            PlayButton.IsEnabled = true;
+            UpdatePlayButtonState();
         }
         catch (Exception ex)
         {
@@ -106,21 +108,36 @@ public partial class MainWindow : Window
         if (_busy)
             return;
 
-        if (RamComboBox.SelectedItem is not ComboBoxItem selected
-            || !int.TryParse(selected.Tag?.ToString(), out var ramMb))
+        if (RamComboBox.SelectedItem is not ComboBoxItem ramItem
+            || !int.TryParse(ramItem.Tag?.ToString(), out var ramMb))
         {
             ramMb = 4096;
         }
 
+        var loaderType = (ModLoaderComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        var loaderVersion = (ModLoaderVersionComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
+                            ?? (ModLoaderVersionComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
+
+        if (string.IsNullOrWhiteSpace(loaderType) || string.IsNullOrWhiteSpace(loaderVersion))
+        {
+            MessageBox.Show(this,
+                "Сначала выбери загрузчик и его версию.",
+                "HolikLauncher",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
         _installCancellation = new CancellationTokenSource();
-        SetBusy(true, "Подготавливаем Minecraft 1.21.11…", allowCancel: true);
+        SetBusy(true, $"Подготавливаем Minecraft {loaderType} {loaderVersion}…", allowCancel: true);
         DownloadProgress.Value = 0;
 
         try
         {
-            await _launcherService.InstallAndLaunchAsync(ramMb, _installCancellation.Token);
+            await _launcherService.InstallAndLaunchAsync(
+                ramMb, loaderType, loaderVersion, _installCancellation.Token);
             StatusText.Text = "Minecraft запущен!";
-            ProgressLabel.Text = "Приятной игры ✦";
+            ProgressLabel.Text = $"Minecraft 1.21.11 · {loaderType} {loaderVersion}";
         }
         catch (OperationCanceledException)
         {
@@ -159,7 +176,85 @@ public partial class MainWindow : Window
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         Loaded -= MainWindow_Loaded;
+        await LoadLoaderVersionsAsync();
         await CheckForUpdatesAsync(interactive: false);
+    }
+
+    private async void ModLoader_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _busy || _loaderVersionsLoading)
+            return;
+
+        UpdateLoaderDescription();
+        await LoadLoaderVersionsAsync();
+    }
+
+    private async Task LoadLoaderVersionsAsync()
+    {
+        if (_busy || ModLoaderComboBox.SelectedItem is not ComboBoxItem selected)
+            return;
+
+        var loaderType = selected.Tag?.ToString() ?? selected.Content?.ToString() ?? "Fabric";
+        _loaderVersionsLoading = true;
+        ModLoaderVersionComboBox.Items.Clear();
+        ModLoaderVersionComboBox.IsEnabled = false;
+        ModLoaderNoteText.Text = $"Получаем доступные версии {loaderType} для Minecraft 1.21.11…";
+        UpdatePlayButtonState();
+
+        try
+        {
+            var versions = await _launcherService.GetLoaderVersionsAsync(loaderType);
+            foreach (var version in versions)
+            {
+                ModLoaderVersionComboBox.Items.Add(new ComboBoxItem
+                {
+                    Content = version,
+                    Tag = version
+                });
+            }
+
+            if (ModLoaderVersionComboBox.Items.Count > 0)
+                ModLoaderVersionComboBox.SelectedIndex = 0;
+            else
+                ModLoaderNoteText.Text = $"Для {loaderType} пока нет доступных версий Minecraft 1.21.11.";
+        }
+        catch (Exception ex)
+        {
+            ModLoaderNoteText.Text = $"Не удалось получить версии {loaderType}.";
+            MessageBox.Show(this,
+                $"Не удалось загрузить список версий {loaderType}.\n\n{ex.Message}",
+                "Версии загрузчика",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _loaderVersionsLoading = false;
+            ModLoaderVersionComboBox.IsEnabled = ModLoaderVersionComboBox.Items.Count > 0;
+            UpdateLoaderDescription();
+            UpdatePlayButtonState();
+        }
+    }
+
+    private void UpdateLoaderDescription()
+    {
+        var loaderType = (ModLoaderComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
+                         ?? "Fabric";
+
+        ModLoaderNoteText.Text = loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
+            ? "HolikMod, Fabric API и встроенный Graphene Browser работают с Fabric."
+            : $"{loaderType}: отдельная папка игры. HolikMod пока доступен только на Fabric.";
+
+        PlayButton.Content = loaderType.Equals("Fabric", StringComparison.OrdinalIgnoreCase)
+            ? "УСТАНОВИТЬ HOLIKMOD И ИГРАТЬ  →"
+            : $"УСТАНОВИТЬ {loaderType.ToUpperInvariant()} И ИГРАТЬ  →";
+    }
+
+    private void UpdatePlayButtonState()
+    {
+        PlayButton.IsEnabled = !_busy
+                               && _launcherService.IsAuthenticated
+                               && ModLoaderVersionComboBox.SelectedItem is ComboBoxItem;
     }
 
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -238,7 +333,10 @@ public partial class MainWindow : Window
 
     private void Modrinth_Click(object sender, RoutedEventArgs e)
     {
-        var window = new ModrinthWindow { Owner = this };
+        var loaderType = (ModLoaderComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString()
+                         ?? "Fabric";
+        var gameDirectory = _launcherService.GetGameDirectoryForLoader(loaderType);
+        var window = new ModrinthWindow(loaderType, gameDirectory) { Owner = this };
         window.ShowDialog();
     }
 
@@ -248,7 +346,9 @@ public partial class MainWindow : Window
         LoginButton.IsEnabled = !busy;
         AccountModeCombo.IsEnabled = !busy;
         OfflineUsernameBox.IsEnabled = !busy;
-        PlayButton.IsEnabled = !busy && _launcherService.IsAuthenticated;
+        ModLoaderComboBox.IsEnabled = !busy;
+        ModLoaderVersionComboBox.IsEnabled = !busy && ModLoaderVersionComboBox.Items.Count > 0;
+        UpdatePlayButtonState();
         CancelButton.Visibility = allowCancel ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = busy && allowCancel;
         CheckUpdatesButton.IsEnabled = !busy && !_updateCheckRunning;
