@@ -6,12 +6,18 @@ namespace HolikLauncher;
 public partial class MainWindow : Window
 {
     private readonly LauncherService _launcherService = new();
+    private readonly LauncherUpdateService _updateService = new();
     private CancellationTokenSource? _installCancellation;
     private bool _busy;
+    private bool _updateCheckRunning;
 
     public MainWindow()
     {
         InitializeComponent();
+        LauncherVersionText.Text = $"v{_updateService.CurrentVersion}";
+        UpdateStatusText.Text = "Автопроверка при запуске";
+        Loaded += MainWindow_Loaded;
+        Closed += (_, _) => _updateService.Dispose();
         AccountModeCombo.SelectionChanged += AccountMode_SelectionChanged;
         UpdateAccountModeUi();
 
@@ -150,6 +156,86 @@ public partial class MainWindow : Window
         _installCancellation.Cancel();
     }
 
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= MainWindow_Loaded;
+        await CheckForUpdatesAsync(interactive: false);
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        await CheckForUpdatesAsync(interactive: true);
+    }
+
+    private async Task CheckForUpdatesAsync(bool interactive)
+    {
+        if (_busy || _updateCheckRunning)
+            return;
+
+        _updateCheckRunning = true;
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateStatusText.Text = "Проверяем GitHub Releases…";
+
+        try
+        {
+            var update = await _updateService.CheckForUpdateAsync();
+            if (update is null)
+            {
+                UpdateStatusText.Text = "Установлена последняя версия";
+                if (interactive)
+                {
+                    MessageBox.Show(this,
+                        $"У тебя уже установлена последняя версия HolikLauncher ({_updateService.CurrentVersion}).",
+                        "Обновления HolikLauncher",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+
+                return;
+            }
+
+            UpdateStatusText.Text = $"Доступна версия {update.Version}";
+            var answer = MessageBox.Show(this,
+                $"Доступна новая версия HolikLauncher: {update.Version}.\n"
+                + $"Текущая версия: {_updateService.CurrentVersion}.\n\n"
+                + "Скачать обновление и перезапустить лаунчер сейчас?",
+                "Доступно обновление",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                UpdateStatusText.Text = "Обновление отложено";
+                return;
+            }
+
+            CheckUpdatesButton.Content = "СКАЧИВАЕМ…";
+            UpdateStatusText.Text = "Скачиваем и проверяем SHA-256…";
+            await _updateService.DownloadAndRestartAsync(update);
+
+            UpdateStatusText.Text = "Устанавливаем обновление и перезапускаем…";
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = "Не удалось проверить или установить обновление";
+            if (interactive)
+            {
+                MessageBox.Show(this,
+                    "Не удалось обновить HolikLauncher.\n\n" + ex.Message,
+                    "Ошибка обновления",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            _updateCheckRunning = false;
+            CheckUpdatesButton.Content = "ПРОВЕРИТЬ";
+            CheckUpdatesButton.IsEnabled = !_busy;
+        }
+    }
+
     private void Modrinth_Click(object sender, RoutedEventArgs e)
     {
         var window = new ModrinthWindow { Owner = this };
@@ -165,6 +251,7 @@ public partial class MainWindow : Window
         PlayButton.IsEnabled = !busy && _launcherService.IsAuthenticated;
         CancelButton.Visibility = allowCancel ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = busy && allowCancel;
+        CheckUpdatesButton.IsEnabled = !busy && !_updateCheckRunning;
 
         if (status is not null)
             StatusText.Text = status;
