@@ -75,6 +75,33 @@ public sealed class LauncherService
         return _session.Username;
     }
 
+    public async Task<string?> TryRestoreMicrosoftSessionAsync()
+    {
+        var loginHandler = new JELoginHandlerBuilder()
+            .WithAccountManager(Path.Combine(_rootDirectory, "accounts.json"))
+            .Build();
+
+        try
+        {
+            // AuthenticateSilently refreshes the most recently saved account without opening a login window.
+            _session = await loginHandler.AuthenticateSilently();
+            if (string.IsNullOrWhiteSpace(_session.Username))
+            {
+                _session = null;
+                return null;
+            }
+
+            return _session.Username;
+        }
+        catch
+        {
+            // Missing/expired saved account is not fatal: the user can sign in interactively.
+            _session = null;
+            return null;
+        }
+    }
+
+
     public string SelectOfflineAccount(string username)
     {
         var normalized = username.Trim();
