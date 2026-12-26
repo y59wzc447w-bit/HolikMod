@@ -441,11 +441,11 @@ public sealed class LauncherService
         {
             javaPath = Path.GetFullPath(javaPath);
             var javaName = Path.GetFileName(javaPath);
-            if (!File.Exists(javaPath)
-                || (!javaName.Equals("java.exe", StringComparison.OrdinalIgnoreCase)
-                    && !javaName.Equals("javaw.exe", StringComparison.OrdinalIgnoreCase)))
+            if (!File.Exists(javaPath) || !IsJavaExecutableName(javaName))
             {
-                throw new InvalidOperationException("Выбранный путь Java больше не существует или не указывает на java.exe/javaw.exe.");
+                var expected = OperatingSystem.IsWindows() ? "java.exe/javaw.exe" : "java";
+                throw new InvalidOperationException(
+                    $"Выбранный путь Java больше не существует или не указывает на исполняемый файл {expected}.");
             }
         }
 
@@ -621,7 +621,7 @@ public sealed class LauncherService
 
         cancellationToken.ThrowIfCancellationRequested();
         if (!process.Start())
-            throw new InvalidOperationException("Windows не смог запустить процесс Minecraft.");
+            throw new InvalidOperationException("Операционная система не смогла запустить процесс Minecraft.");
 
         ProgressChanged?.Invoke(100);
         StatusChanged?.Invoke("Minecraft запущен!");
@@ -685,9 +685,7 @@ public sealed class LauncherService
             {
                 var fullPath = Path.GetFullPath(candidate);
                 var fileName = Path.GetFileName(fullPath);
-                if (File.Exists(fullPath)
-                    && (fileName.Equals("java.exe", StringComparison.OrdinalIgnoreCase)
-                        || fileName.Equals("javaw.exe", StringComparison.OrdinalIgnoreCase)))
+                if (File.Exists(fullPath) && IsJavaExecutableName(fileName))
                 {
                     return fullPath;
                 }
@@ -698,10 +696,30 @@ public sealed class LauncherService
             }
         }
 
+        var javaHint = OperatingSystem.IsWindows()
+            ? "Выбери javaw.exe или java.exe в настройках."
+            : "Установи Java через пакетный менеджер или укажи полный путь к java.";
         throw new InvalidOperationException(
             $"Не удалось автоматически найти Java для Minecraft {minecraftVersion}.\n\n"
-            + "Открой «Настройки» → «Java» и выбери javaw.exe или java.exe, "
-            + "либо установи Java, подходящую для выбранной версии Minecraft.");
+            + javaHint + " Установи Java, подходящую для выбранной версии Minecraft.");
+    }
+
+    private static bool IsJavaExecutableName(string fileName)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return fileName.Equals("java.exe", StringComparison.OrdinalIgnoreCase)
+                   || fileName.Equals("javaw.exe", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return fileName.Equals("java", StringComparison.Ordinal);
+    }
+
+    private static string[] GetJavaExecutableNames()
+    {
+        return OperatingSystem.IsWindows()
+            ? new[] { "javaw.exe", "java.exe" }
+            : new[] { "java" };
     }
 
     private static string? FindSystemJavaPath()
@@ -709,7 +727,7 @@ public sealed class LauncherService
         var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
         if (!string.IsNullOrWhiteSpace(javaHome))
         {
-            foreach (var executable in new[] { "javaw.exe", "java.exe" })
+            foreach (var executable in GetJavaExecutableNames())
             {
                 var candidate = Path.Combine(javaHome, "bin", executable);
                 if (File.Exists(candidate))
@@ -830,7 +848,8 @@ public sealed class LauncherService
                 "Не удалось найти Java 21 для установщика Forge. Сначала установи Java 21 и повтори запуск.");
         }
 
-        if (Path.GetFileName(javaPath).Equals("javaw.exe", StringComparison.OrdinalIgnoreCase))
+        if (OperatingSystem.IsWindows()
+            && Path.GetFileName(javaPath).Equals("javaw.exe", StringComparison.OrdinalIgnoreCase))
         {
             var consoleJava = Path.Combine(Path.GetDirectoryName(javaPath)!, "java.exe");
             if (File.Exists(consoleJava))
