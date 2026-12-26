@@ -24,16 +24,26 @@ public sealed class ModrinthService
     private readonly HttpClient _httpClient;
     private readonly string _modsDirectory;
     private readonly string _manifestPath;
+    private readonly string _loaderId;
+    private readonly string _loaderName;
 
-    public ModrinthService()
+    public ModrinthService(string loaderType, string gameDirectory)
     {
+        _loaderName = loaderType;
+        _loaderId = loaderType.ToLowerInvariant() switch
+        {
+            "fabric" => "fabric",
+            "forge" => "forge",
+            "neoforge" => "neoforge",
+            _ => throw new ArgumentException("Неизвестный загрузчик Modrinth.", nameof(loaderType))
+        };
+
         var launcherDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "HolikLauncher");
-        var gameDirectory = Path.Combine(launcherDirectory, "game");
 
         _modsDirectory = Path.Combine(gameDirectory, "mods");
-        _manifestPath = Path.Combine(launcherDirectory, "modrinth-installed.json");
+        _manifestPath = Path.Combine(launcherDirectory, $"modrinth-installed-{_loaderId}.json");
         Directory.CreateDirectory(_modsDirectory);
 
         _httpClient = new HttpClient
@@ -69,7 +79,7 @@ public sealed class ModrinthService
         {
             new[] { "project_type:mod" },
             new[] { $"versions:{MinecraftVersion}" },
-            new[] { "categories:fabric" }
+            new[] { $"categories:{_loaderId}" }
         });
 
         var normalizedQuery = (query ?? string.Empty).Trim();
@@ -273,7 +283,7 @@ public sealed class ModrinthService
         CancellationToken cancellationToken)
     {
         var gameVersions = Uri.EscapeDataString($"[\"{MinecraftVersion}\"]");
-        var loaders = Uri.EscapeDataString("[\"fabric\"]");
+        var loaders = Uri.EscapeDataString(JsonSerializer.Serialize(new[] { _loaderId }));
         var url = $"{ApiBase}/project/{Uri.EscapeDataString(projectId)}/version"
                   + $"?game_versions={gameVersions}&loaders={loaders}";
 
@@ -285,7 +295,7 @@ public sealed class ModrinthService
 
         var selected = versions?
             .Where(version => version.GameVersions.Contains(MinecraftVersion)
-                              && version.Loaders.Contains("fabric", StringComparer.OrdinalIgnoreCase))
+                              && version.Loaders.Contains(_loaderId, StringComparer.OrdinalIgnoreCase))
             .OrderBy(version => version.VersionType.Equals("release", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .ThenByDescending(version => version.DatePublished)
             .FirstOrDefault();
@@ -308,13 +318,13 @@ public sealed class ModrinthService
         return version ?? throw new InvalidDataException("Modrinth вернул пустую информацию о зависимости.");
     }
 
-    private static void EnsureCompatible(ModrinthVersion version)
+    private void EnsureCompatible(ModrinthVersion version)
     {
         if (!version.GameVersions.Contains(MinecraftVersion)
-            || !version.Loaders.Contains("fabric", StringComparer.OrdinalIgnoreCase))
+            || !version.Loaders.Contains(_loaderId, StringComparer.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
-                $"Зависимость {version.Name} несовместима с Fabric для Minecraft {MinecraftVersion}.");
+                $"Зависимость {version.Name} несовместима с {_loaderName} для Minecraft {MinecraftVersion}.");
         }
     }
 
@@ -360,11 +370,18 @@ public sealed class ModrinthService
 
         using (var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read))
         {
-            if (!archive.Entries.Any(entry =>
-                    entry.FullName.Equals("fabric.mod.json", StringComparison.OrdinalIgnoreCase)))
+            if (!archive.Entries.Any(entry => HasLoaderMetadata(entry.FullName)))
             {
+                var metadataFile = _loaderId switch
+                {
+                    "fabric" => "fabric.mod.json",
+                    "forge" => "META-INF/mods.toml",
+                    "neoforge" => "META-INF/neoforge.mods.toml",
+                    _ => "файл метаданных загрузчика"
+                };
+
                 throw new InvalidDataException(
-                    $"В {file.Filename} не найден fabric.mod.json. Файл не установлен.");
+                    $"В {file.Filename} не найден {metadataFile}. Файл не установлен.");
             }
         }
 
@@ -438,10 +455,23 @@ public sealed class ModrinthService
         throw new InvalidDataException($"Modrinth не предоставил поддерживаемый хеш для {fileName}.");
     }
 
-    private static bool IsProtectedFile(string fileName)
+    private bool IsProtectedFile(string fileName)
     {
-        return fileName.StartsWith("HolikMod-", StringComparison.OrdinalIgnoreCase)
-               || fileName.StartsWith("fabric-api", StringComparison.OrdinalIgnoreCase);
+        return _loaderId == "fabric"
+               && (fileName.StartsWith("HolikMod-", StringComparison.OrdinalIgnoreCase)
+                   || fileName.StartsWith("fabric-api", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private bool HasLoaderMetadata(string entryName)
+    {
+        if (_loaderId == "fabric")
+            return entryName.Equals("fabric.mod.json", StringComparison.OrdinalIgnoreCase);
+
+        if (_loaderId == "forge")
+            return entryName.Equals("META-INF/mods.toml", StringComparison.OrdinalIgnoreCase);
+
+        return entryName.Equals("META-INF/neoforge.mods.toml", StringComparison.OrdinalIgnoreCase)
+               || entryName.Equals("META-INF/mods.toml", StringComparison.OrdinalIgnoreCase);
     }
 
     private ManifestData ReadManifest()
