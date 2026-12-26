@@ -201,6 +201,15 @@
                                        TextWrapping="Wrap" Margin="0,9,0,0" />
                         </Grid>
 
+                        <CheckBox x:Name="SkipHolikModCheckBox"
+                                  Content="Не устанавливать HolikMod"
+                                  Foreground="{StaticResource TextBrush}"
+                                  FontSize="12"
+                                  Margin="2,0,0,12"
+                                  Checked="SkipHolikMod_Changed"
+                                  Unchecked="SkipHolikMod_Changed"
+                                  ToolTip="Пропустить автоматическую загрузку HolikMod. Minecraft, Fabric и Fabric API установятся обычно." />
+
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
