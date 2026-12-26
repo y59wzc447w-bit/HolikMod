@@ -43,6 +43,7 @@ public sealed class ModrinthService
         _loaderId = loaderType.ToLowerInvariant() switch
         {
             "fabric" => "fabric",
+            "quilt" => "quilt",
             "forge" => "forge",
             "neoforge" => "neoforge",
             _ => throw new ArgumentException("Неизвестный загрузчик Modrinth.", nameof(loaderType))
