@@ -17,10 +17,19 @@ public partial class MainWindow : Window
     private bool _minecraftVersionsLoading;
     private bool _profilesLoading;
     private bool _holikModBuildsLoading;
+    private bool _restoringSettings;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        _restoringSettings = true;
+        AccountModeCombo.SelectedIndex = string.Equals(
+            _settingsStore.Current.AccountMode, "Offline", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        OfflineUsernameBox.Text = _settingsStore.Current.OfflineUsername;
+        SkipHolikModCheckBox.IsChecked = _settingsStore.Current.SkipHolikMod;
+        _restoringSettings = false;
+
         LauncherVersionText.Text = $"v{_updateService.CurrentVersion}";
         FooterVersionText.Text = $"HolikLauncher v{_updateService.CurrentVersion}";
         UpdateStatusText.Text = "Автопроверка при запуске";
@@ -28,6 +37,7 @@ public partial class MainWindow : Window
         UpdateLoaderDescription();
         Closed += (_, _) => _updateService.Dispose();
         AccountModeCombo.SelectionChanged += AccountMode_SelectionChanged;
+        OfflineUsernameBox.TextChanged += OfflineUsername_TextChanged;
         ModLoaderVersionComboBox.SelectionChanged += (_, _) =>
         {
             if (!_profilesLoading && !_loaderVersionsLoading)
@@ -46,19 +56,82 @@ public partial class MainWindow : Window
             });
     }
 
-    private void AccountMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void AccountMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_busy)
+        if (_busy || _restoringSettings)
             return;
 
         _launcherService.ClearSession();
+        SavePersistentUiState();
         AccountText.Text = "Не выполнен вход";
         UpdatePlayButtonState();
         UpdateAccountModeUi();
-        StatusText.Text = AccountModeCombo.SelectedIndex == 1
-            ? "Оффлайн-профиль: только для серверов online-mode=false"
-            : "Войди через Microsoft для серверов online-mode=true";
-        ProgressLabel.Text = "Выбери аккаунт";
+
+        if (AccountModeCombo.SelectedIndex == 1)
+        {
+            TryRestoreOfflineAccount();
+            StatusText.Text = _launcherService.IsAuthenticated
+                ? "Оффлайн-профиль восстановлен"
+                : "Укажи ник и нажми «Выбрать ник»";
+            ProgressLabel.Text = "Только серверы online-mode=false";
+        }
+        else
+        {
+            StatusText.Text = "Проверяем сохранённый аккаунт Microsoft…";
+            ProgressLabel.Text = "Пробуем восстановить последний вход";
+            var username = await _launcherService.TryRestoreMicrosoftSessionAsync();
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                _settingsStore.Current.LastMicrosoftUsername = username;
+                _settingsStore.Save(_settingsStore.Current);
+                AccountText.Text = username;
+                StatusText.Text = "Аккаунт Microsoft восстановлен";
+                ProgressLabel.Text = "Можно запускать Minecraft";
+            }
+            else
+            {
+                StatusText.Text = "Войди через Microsoft";
+                ProgressLabel.Text = "Сохранённый вход недоступен";
+            }
+        }
+
+        UpdatePlayButtonState();
+    }
+
+    private void OfflineUsername_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_restoringSettings)
+            SavePersistentUiState();
+    }
+
+    private void SavePersistentUiState()
+    {
+        if (_restoringSettings)
+            return;
+
+        var settings = _settingsStore.Current;
+        settings.AccountMode = AccountModeCombo.SelectedIndex == 1 ? "Offline" : "Microsoft";
+        settings.OfflineUsername = OfflineUsernameBox.Text.Trim();
+        settings.SkipHolikMod = SkipHolikModCheckBox.IsChecked == true;
+        _settingsStore.Save(settings);
+    }
+
+    private void TryRestoreOfflineAccount()
+    {
+        var username = OfflineUsernameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(username))
+            return;
+
+        try
+        {
+            var restored = _launcherService.SelectOfflineAccount(username);
+            AccountText.Text = $"Оффлайн: {restored}";
+        }
+        catch
+        {
+            _launcherService.ClearSession();
+            AccountText.Text = "Нужно выбрать ник";
+        }
     }
 
     private void UpdateAccountModeUi()
@@ -87,12 +160,16 @@ public partial class MainWindow : Window
             {
                 var username = _launcherService.SelectOfflineAccount(OfflineUsernameBox.Text);
                 AccountText.Text = $"Оффлайн: {username}";
+                SavePersistentUiState();
                 StatusText.Text = "Оффлайн-профиль выбран";
                 ProgressLabel.Text = "Только серверы online-mode=false";
             }
             else
             {
                 var username = await _launcherService.LoginAsync();
+                _settingsStore.Current.LastMicrosoftUsername = username;
+                SavePersistentUiState();
+                _settingsStore.Save(_settingsStore.Current);
                 AccountText.Text = username;
                 StatusText.Text = "Аккаунт Microsoft подключён";
                 ProgressLabel.Text = "Можно запускать HolikMod";
@@ -196,6 +273,38 @@ public partial class MainWindow : Window
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         Loaded -= MainWindow_Loaded;
+
+        if (AccountModeCombo.SelectedIndex == 1)
+        {
+            TryRestoreOfflineAccount();
+            if (_launcherService.IsAuthenticated)
+            {
+                StatusText.Text = "Оффлайн-профиль восстановлен";
+                ProgressLabel.Text = "Только серверы online-mode=false";
+            }
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(_settingsStore.Current.LastMicrosoftUsername))
+                AccountText.Text = $"Проверяем: {_settingsStore.Current.LastMicrosoftUsername}";
+            var restoredUsername = await _launcherService.TryRestoreMicrosoftSessionAsync();
+            if (!string.IsNullOrWhiteSpace(restoredUsername))
+            {
+                _settingsStore.Current.LastMicrosoftUsername = restoredUsername;
+                _settingsStore.Save(_settingsStore.Current);
+                AccountText.Text = restoredUsername;
+                StatusText.Text = "Аккаунт Microsoft восстановлен";
+                ProgressLabel.Text = "Можно запускать Minecraft";
+            }
+            else
+            {
+                AccountText.Text = "Не выполнен вход";
+                StatusText.Text = "Войди через Microsoft";
+                ProgressLabel.Text = "Последний аккаунт будет проверен после входа";
+            }
+        }
+
+        UpdatePlayButtonState();
         await LoadMinecraftVersionsAsync();
         await ApplyActiveProfileAsync(_profileStore.ActiveProfile);
         await LoadHolikModBuildsAsync();
@@ -364,6 +473,16 @@ public partial class MainWindow : Window
                 gameIndex = GameVersionComboBox.Items
                     .Cast<ComboBoxItem>()
                     .ToList()
+                    .FindIndex(item => string.Equals(
+                        item.Tag?.ToString(),
+                        _settingsStore.Current.SelectedMinecraftVersion,
+                        StringComparison.OrdinalIgnoreCase));
+            }
+            if (gameIndex < 0)
+            {
+                gameIndex = GameVersionComboBox.Items
+                    .Cast<ComboBoxItem>()
+                    .ToList()
                     .FindIndex(item => item.Tag?.ToString() == "1.21.11");
             }
             if (gameIndex < 0 && GameVersionComboBox.Items.Count > 0)
@@ -372,11 +491,14 @@ public partial class MainWindow : Window
             if (gameIndex >= 0)
                 GameVersionComboBox.SelectedIndex = gameIndex;
 
+            var preferredLoader = string.IsNullOrWhiteSpace(profile.LoaderType)
+                ? _settingsStore.Current.SelectedLoaderType
+                : profile.LoaderType;
             var loaderIndex = ModLoaderComboBox.Items
                 .Cast<ComboBoxItem>()
                 .ToList()
                 .FindIndex(item => string.Equals(
-                    item.Tag?.ToString(), profile.LoaderType, StringComparison.OrdinalIgnoreCase));
+                    item.Tag?.ToString(), preferredLoader, StringComparison.OrdinalIgnoreCase));
             ModLoaderComboBox.SelectedIndex = loaderIndex >= 0 ? loaderIndex : 0;
             UpdateLoaderDescription();
         }
@@ -385,7 +507,10 @@ public partial class MainWindow : Window
             _profilesLoading = false;
         }
 
-        await LoadLoaderVersionsAsync(profile.LoaderVersion);
+        var preferredLoaderVersion = string.IsNullOrWhiteSpace(profile.LoaderVersion)
+            ? _settingsStore.Current.SelectedLoaderVersion
+            : profile.LoaderVersion;
+        await LoadLoaderVersionsAsync(preferredLoaderVersion);
     }
 
     private void SaveActiveProfileFromUi()
@@ -399,7 +524,25 @@ public partial class MainWindow : Window
         var minecraftVersion = gameItem.Tag?.ToString() ?? gameItem.Content?.ToString() ?? "1.21.11";
         var loaderType = loaderItem.Tag?.ToString() ?? loaderItem.Content?.ToString() ?? "Fabric";
         var loaderVersion = loaderVersionItem.Tag?.ToString() ?? loaderVersionItem.Content?.ToString() ?? "";
-        _profileStore.UpdateActive(minecraftVersion, loaderType, loaderVersion);
+
+        var profile = _profileStore.ActiveProfile;
+        if (!string.Equals(profile.MinecraftVersion, minecraftVersion, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(profile.LoaderType, loaderType, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(profile.LoaderVersion, loaderVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            _profileStore.UpdateActive(minecraftVersion, loaderType, loaderVersion);
+        }
+
+        var settings = _settingsStore.Current;
+        if (!string.Equals(settings.SelectedMinecraftVersion, minecraftVersion, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(settings.SelectedLoaderType, loaderType, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(settings.SelectedLoaderVersion, loaderVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            settings.SelectedMinecraftVersion = minecraftVersion;
+            settings.SelectedLoaderType = loaderType;
+            settings.SelectedLoaderVersion = loaderVersion;
+            _settingsStore.Save(settings);
+        }
     }
 
     private static string? GetSelectedValue(ComboBox comboBox)
@@ -411,6 +554,7 @@ public partial class MainWindow : Window
     private void SkipHolikMod_Changed(object sender, RoutedEventArgs e)
     {
         UpdateLoaderDescription();
+        SavePersistentUiState();
     }
 
     private void ShowHolikModCompatibilityWarning()
