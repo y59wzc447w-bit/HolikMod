@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+APP_DIR="/opt/holiklauncher"
+exec "$APP_DIR/HolikLauncher" "$@"
