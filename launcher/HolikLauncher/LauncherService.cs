@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
@@ -7,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
 using CmlLib.Core.Auth.Microsoft;
@@ -25,8 +27,6 @@ public sealed class LauncherService
         "https://api.github.com/repos/y59wzc447w-bit/HolikMod/releases/latest";
     private const string ForgeMavenMetadata =
         "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml";
-    private const string NeoForgeVersionsApi =
-        "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
 
     private readonly string _rootDirectory;
     private readonly HttpClient _httpClient;
