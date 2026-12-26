@@ -80,28 +80,28 @@ public partial class MainWindow : Window
 
     private void ResolveControls()
     {
-        _accountModeBox = FindControl<ComboBox>("AccountModeBox");
-        _accountText = FindControl<TextBlock>("AccountText");
-        _offlineUsernameBox = FindControl<TextBox>("OfflineUsernameBox");
-        _loginButton = FindControl<Button>("LoginButton");
-        _loginHintText = FindControl<TextBlock>("LoginHintText");
-        _minecraftVersionBox = FindControl<ComboBox>("MinecraftVersionBox");
-        _loaderBox = FindControl<ComboBox>("LoaderBox");
-        _loaderVersionBox = FindControl<ComboBox>("LoaderVersionBox");
-        _ramBox = FindControl<TextBox>("RamBox");
-        _javaPathBox = FindControl<TextBox>("JavaPathBox");
-        _fullScreenCheckBox = FindControl<CheckBox>("FullScreenCheckBox");
-        _skipHolikModCheckBox = FindControl<CheckBox>("SkipHolikModCheckBox");
-        _playButton = FindControl<Button>("PlayButton");
-        _holikModActionButton = FindControl<Button>("HolikModActionButton");
-        _cancelButton = FindControl<Button>("CancelButton");
-        _downloadProgress = FindControl<ProgressBar>("DownloadProgress");
-        _statusText = FindControl<TextBlock>("StatusText");
-        _progressLabel = FindControl<TextBlock>("ProgressLabel");
-        _holikModBuildBox = FindControl<ComboBox>("HolikModBuildBox");
-        _holikModBuildInfoText = FindControl<TextBlock>("HolikModBuildInfoText");
-        _refreshBuildsButton = FindControl<Button>("RefreshBuildsButton");
-        _holikModTitleTextBlock = FindControl<TextBlock>("HolikModTitleTextBlock");
+        _accountModeBox = this.FindControl<ComboBox>("AccountModeBox");
+        _accountText = this.FindControl<TextBlock>("AccountText");
+        _offlineUsernameBox = this.FindControl<TextBox>("OfflineUsernameBox");
+        _loginButton = this.FindControl<Button>("LoginButton");
+        _loginHintText = this.FindControl<TextBlock>("LoginHintText");
+        _minecraftVersionBox = this.FindControl<ComboBox>("MinecraftVersionBox");
+        _loaderBox = this.FindControl<ComboBox>("LoaderBox");
+        _loaderVersionBox = this.FindControl<ComboBox>("LoaderVersionBox");
+        _ramBox = this.FindControl<TextBox>("RamBox");
+        _javaPathBox = this.FindControl<TextBox>("JavaPathBox");
+        _fullScreenCheckBox = this.FindControl<CheckBox>("FullScreenCheckBox");
+        _skipHolikModCheckBox = this.FindControl<CheckBox>("SkipHolikModCheckBox");
+        _playButton = this.FindControl<Button>("PlayButton");
+        _holikModActionButton = this.FindControl<Button>("HolikModActionButton");
+        _cancelButton = this.FindControl<Button>("CancelButton");
+        _downloadProgress = this.FindControl<ProgressBar>("DownloadProgress");
+        _statusText = this.FindControl<TextBlock>("StatusText");
+        _progressLabel = this.FindControl<TextBlock>("ProgressLabel");
+        _holikModBuildBox = this.FindControl<ComboBox>("HolikModBuildBox");
+        _holikModBuildInfoText = this.FindControl<TextBlock>("HolikModBuildInfoText");
+        _refreshBuildsButton = this.FindControl<Button>("RefreshBuildsButton");
+        _holikModTitleTextBlock = this.FindControl<TextBlock>("HolikModTitleTextBlock");
     }
 
     private void WireEvents()
