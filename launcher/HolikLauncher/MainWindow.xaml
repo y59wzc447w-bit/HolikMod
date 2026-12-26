@@ -104,8 +104,9 @@
                                    FontSize="13" Foreground="{StaticResource MutedBrush}" />
                     </StackPanel>
 
-                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,5,0,5">
-                        <TextBlock Text="HOLIKMOD" FontSize="54" FontWeight="Black"
+                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,5,0,5"
+                                SizeChanged="HolikModTitlePanel_SizeChanged">
+                        <TextBlock x:Name="HolikModTitleTextBlock" Text="HOLIKMOD" FontSize="54" FontWeight="Black"
                                    Foreground="#F4F5F7"
                                    TextWrapping="NoWrap"
                                    TextTrimming="None" MaxWidth="520" />
